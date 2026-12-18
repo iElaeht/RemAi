@@ -4,7 +4,7 @@ import { X, BookOpen, Layers } from "lucide-react";
 import ChapterControls from "./ChapterControls";
 import VolumeItem from "./VolumeItem";
 import { groupChaptersByVolume } from "@/utils/mangaUtils";
-import { Chapter } from "@/service/mangaService";
+import { Chapter } from "@/services/mangaService";
 
 interface Props {
   isOpen: boolean;

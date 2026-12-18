@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { useZoom } from "@/Hooks/useZoom";
+import { useZoom } from "@/hooks/useZoom";
 import Image from "next/image";
 import { getImageUrl } from "@/utils/image";
 

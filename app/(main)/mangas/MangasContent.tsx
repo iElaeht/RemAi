@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { useMangas } from "@/Hooks/useMangas";
+import { useMangas } from "@/hooks/useMangas";
 import SearchFilter from "@/components/features/SearchFilter";
 import MangaGrid from "@/components/library/MangaGrid";
 import Pagination from "@/components/common/Pagination";

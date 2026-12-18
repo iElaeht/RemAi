@@ -1,5 +1,5 @@
 // components/manga/ChapterControls.tsx
-import { Chapter } from "@/service/mangaService";
+import { Chapter } from "@/services/mangaService";
 import { useState, useRef, useEffect } from "react";
 import { Globe, ChevronDown, Check, Layers } from "lucide-react";
 

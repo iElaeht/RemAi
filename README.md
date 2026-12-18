@@ -37,6 +37,38 @@ Sigue estos pasos para clonar y ejecutar el proyecto en tu entorno local:
 2. **Instalar las dependencias:**
 * **npm install**
 
+### 🌐 Desarrollo local con dominio limpio (`mangasremai.local`)
+
+Ejecuta el servidor de desarrollo en el puerto 3000 accesible desde la red local:
+
+```bash
+npm run dev:local
+```
+
+Esto levanta Next.js en `http://0.0.0.0:3000`. Accede desde el navegador como:
+
+```
+http://mangasremai.local:3000
+```
+
+#### Checklist de configuración
+
+1. **Archivo `hosts`** (agregar una línea, requiere privilegios de administrador):
+   - Windows: `C:\Windows\System32\drivers\etc\hosts`
+   - Linux/macOS: `/etc/hosts`
+   ```
+   127.0.0.1 mangasremai.local
+   ```
+
+2. **Clerk Dashboard** — agrega la URL de desarrollo como origen autorizado:
+   - Inicia sesión en https://dashboard.clerk.com
+   - Ve a tu aplicación → **Domains** (o **URLs** / **Redirect URLs**)
+   - Añade: `http://mangasremai.local:3000`
+   - Añade como callback de sign-in/sign-up si aplica: `http://mangasremai.local:3000/*`
+   - Guarda los cambios.
+
+> ⚠️ No modifiques ni agregues `MangasRemAi.com` a menos que seas el propietario del dominio. Esta configuración es solo para desarrollo local con `mangasremai.local`.
+
 ## 📂 Estructura del Proyecto
 
 La arquitectura del proyecto está organizada de la siguiente manera dentro de la carpeta `rem-ai`:

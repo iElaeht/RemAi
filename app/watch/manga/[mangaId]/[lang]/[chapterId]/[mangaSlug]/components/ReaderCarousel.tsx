@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
-import { useZoom } from "@/Hooks/useZoom";
+import { useZoom } from "@/hooks/useZoom";
 import { Grid, X } from "lucide-react";
 import Image from "next/image";
 import { getImageUrl } from "@/utils/image";

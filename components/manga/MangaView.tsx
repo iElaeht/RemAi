@@ -3,12 +3,12 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Image from "next/image";
 import { getImageUrl } from "@/utils/image";
-import { fetchAllChapters, Chapter } from "@/service/mangaService";
+import { fetchAllChapters, Chapter } from "@/services/mangaService";
 import MangaDetailsContainer from "./MangaDetailsContainer";
 import ChapterSidebar from "./ChapterSidebar";
 import FavoriteButton from "./FavoriteButton";
 import { MangaResponse } from "@/types/mangadex";
-import { getTagIdByName, tagToSlug } from "@/service/tagService";
+import { getTagIdByName, tagToSlug } from "@/services/tagService";
 import { List, BookOpen, Tag, User, X, Star, Clock } from "lucide-react";
 
 const createSlug = (text: string) => {

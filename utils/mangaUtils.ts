@@ -1,5 +1,5 @@
 // utils/mangaUtils.ts
-import { Chapter } from "@/service/mangaService";
+import { Chapter } from "@/services/mangaService";
 
 export interface VolumeGroup {
   volume: string;

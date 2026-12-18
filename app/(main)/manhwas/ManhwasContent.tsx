@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { useManhwas } from "@/Hooks/useManhwas";
+import { useManhwas } from "@/hooks/useManhwas";
 import SearchFilter from "@/components/features/SearchFilter";
 import ManhwaGrid from "@/components/library/ManhwaGrid";
 import Pagination from "@/components/common/Pagination";

@@ -10,7 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { CATEGORIES } from "@/data/tagDictionary";
-import { tagToSlug } from "@/service/tagService";
+import { tagToSlug } from "@/services/tagService";
 import SystemFilters from "./SystemFilters";
 import { SortOption, StatusOption } from "@/types/mangadex";
 

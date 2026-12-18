@@ -5,7 +5,7 @@ import ReaderHeader from "./components/ReaderHeader";
 import ReaderView from "./components/ReaderView";
 import ReaderEndModal from "./components/ReaderEndModal";
 import ChapterSidebar from "@/components/manga/ChapterSidebar";
-import { fetchAllChapters, Chapter } from "@/service/mangaService";
+import { fetchAllChapters, Chapter } from "@/services/mangaService";
 
 interface MangaData {
   mangaId: string;
