@@ -3,6 +3,37 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
+const EYE_OPEN = (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={1.5}
+      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+    />
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={1.5}
+      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+    />
+  </svg>
+);
+
+const EYE_CLOSED = (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={1.5}
+      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 9.482m0 0L9.88 9.88"
+    />
+  </svg>
+);
+
+const DOMAINS = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com"];
+const PLACEHOLDERS = ["correo@dominio.com", "Usuario"];
+
 export default function LoginPage() {
   const [emailOrUsername, setEmailOrUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -10,12 +41,48 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showDomainChips, setShowDomainChips] = useState(false);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [fieldFeedback, setFieldFeedback] = useState<{
     type: "error" | "success";
     message: string;
   } | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [lockCountdown, setLockCountdown] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPlaceholderIndex((prev) => (prev + 1) % PLACEHOLDERS.length);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const pickDomain = useCallback(
+    (domain: string) => {
+      const atIndex = emailOrUsername.indexOf("@");
+      if (atIndex >= 0) {
+        setEmailOrUsername(emailOrUsername.slice(0, atIndex + 1) + domain);
+      } else {
+        setEmailOrUsername(`${emailOrUsername}@${domain}`);
+      }
+      setShowDomainChips(false);
+    },
+    [emailOrUsername],
+  );
+
+  const showFeedback = useCallback((type: "error" | "success", message: string) => {
+    setFieldFeedback({ type, message });
+    setTimeout(() => setFieldFeedback(null), 8000);
+  }, []);
+
+  useEffect(() => {
+    if (isLocked && lockCountdown > 0) {
+      const timer = setInterval(() => {
+        setLockCountdown((c) => (c > 0 ? c - 1 : 0));
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+    return undefined;
+  }, [isLocked, lockCountdown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,75 +131,123 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-gradient-to-b from-neutral-950 via-slate-950 to-blue-950/40 p-6">
-      <div className="w-full max-w-md flex justify-center">
-        <div className="w-full bg-neutral-900/80 border border-neutral-700 rounded-2xl p-8 shadow-2xl">
-          <h2 className="text-3xl font-extrabold tracking-tight text-white mb-6">Iniciar sesión</h2>
+    <div className="space-y-6">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-1.5 text-sm text-neutral-400 hover:text-rose-400 transition-colors"
+      >
+        ← Volver a Inicio
+      </Link>
 
-          {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-900/20 border border-red-500/30 text-red-400 text-sm">
-              {error}
+      <div className="space-y-1 text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-white">Iniciar Sesión</h1>
+        <p className="text-xs text-neutral-400">
+          Accede a tu biblioteca en RemAi desde este dispositivo.
+        </p>
+      </div>
+
+      {isLocked && (
+        <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 p-3 text-rose-200 text-sm">
+          <p className="font-medium">Cuenta bloqueada temporalmente.</p>
+          <p className="mt-1 text-xs">
+            Demasiados intentos fallidos. Vuelve en {lockCountdown}s.
+          </p>
+        </div>
+      )}
+
+      {fieldFeedback && (
+        <div className="rounded-xl border border-rose-400/50 bg-rose-500/10 px-3.5 py-2.5 text-rose-200 text-sm">
+          {fieldFeedback.message}
+        </div>
+      )}
+
+      {!isLocked && error && !fieldFeedback && (
+        <div className="rounded-xl border border-rose-400/50 bg-rose-500/10 px-3.5 py-2.5 text-rose-200 text-sm">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+            Correo o nombre de usuario
+          </label>
+          <input
+            type="text"
+            required
+            className="w-full rounded-xl border border-white/10 bg-[#07090f]/80 px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors focus:border-rose-400"
+            placeholder={PLACEHOLDERS[placeholderIndex]}
+            value={emailOrUsername}
+            onChange={(e) => {
+              const value = e.target.value;
+              setEmailOrUsername(value);
+              const atIndex = value.indexOf("@");
+              setShowDomainChips(atIndex >= 0 && !value.slice(atIndex).includes("."));
+            }}
+          />
+
+          {showDomainChips && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {DOMAINS.map((domain) => (
+                <button
+                  key={domain}
+                  type="button"
+                  onClick={() => pickDomain(domain)}
+                  className="cursor-pointer rounded-lg border border-white/10 bg-[#131826] px-2.5 py-1 text-xs text-neutral-300 hover:border-rose-400/60 hover:text-rose-300 transition-colors"
+                >
+                  @{domain}
+                </button>
+              ))}
             </div>
           )}
+        </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-neutral-400 mb-1">
-                Correo o nombre de usuario
-              </label>
-              <input
-                type="text"
-                required
-                className="w-full px-3 py-2 bg-neutral-950 border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none transition-all"
-                placeholder="tucorreo@ejemplo.com o tu_usuario"
-                value={emailOrUsername}
-                onChange={(e) => setEmailOrUsername(e.target.value)}
-              />
-            </div>
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="block text-xs font-medium text-neutral-300">Contraseña</label>
+            <Link
+              href="/forgot-password"
+              className="text-xs text-rose-400 hover:text-rose-300 transition-colors"
+            >
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-neutral-400 mb-1">
-                Contraseña
-              </label>
-              <input
-                type="password"
-                required
-                className="w-full px-3 py-2 bg-neutral-950 border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none transition-all"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              className="w-full rounded-xl border border-white/10 bg-[#07090f]/80 pl-3.5 pr-11 py-2.5 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors focus:border-rose-400"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
             <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:bg-neutral-700 text-white font-bold rounded-lg transition-all"
+              type="button"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-rose-400 transition-colors cursor-pointer"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label="Mostrar u ocultar contraseña"
             >
               {showPassword ? EYE_OPEN : EYE_CLOSED}
             </button>
           </div>
-
-          <p className="mt-6 text-center text-neutral-400 text-sm">
-            ¿No tienes cuenta?{" "}
-            <Link href="/register" className="text-sky-400 hover:underline font-medium">
-              Regístrate
-            </Link>
-          </p>
-          <p className="mt-2 text-center text-neutral-400 text-sm">
-            ¿Olvidaste tu contraseña?{" "}
-            <Link
-              href="/forgot-password"
-              className="text-sky-400 hover:underline font-medium"
-            >
-              Recuperarla
-            </Link>
-          </p>
-          <p className="text-center text-neutral-500 text-xs mt-4">
-            Auth local activo (Prisma). Integración Clerk aún presente en paralelo.
-          </p>
         </div>
-      </div>
+
+        <button
+          type="submit"
+          disabled={loading || isLocked}
+          className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition-all cursor-pointer"
+        >
+          {loading ? "Entrando…" : "Iniciar Sesión"}
+        </button>
+      </form>
+
+      <p className="text-center text-xs text-neutral-400">
+        ¿No tienes cuenta?{" "}
+        <Link href="/register" className="text-rose-400 hover:text-rose-300 font-medium transition-colors">
+          Regístrate aquí
+        </Link>
+      </p>
     </div>
   );
 }
