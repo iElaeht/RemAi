@@ -14,6 +14,7 @@ type AuthServiceError = {
   message: string;
   status: number;
   remainingAttempts?: number;
+  retryAfterSeconds?: number;
 };
 
 export async function POST(req: Request) {
@@ -77,7 +78,12 @@ export async function POST(req: Request) {
     const known = err as unknown as AuthServiceError;
     if (known && typeof known === "object" && "code" in known && "status" in known) {
       return NextResponse.json(
-        { error: known.message, code: known.code, remainingAttempts: known.remainingAttempts },
+        {
+          error: known.message,
+          code: known.code,
+          remainingAttempts: known.remainingAttempts,
+          retryAfterSeconds: known.retryAfterSeconds,
+        },
         { status: known.status },
       );
     }

@@ -37,22 +37,26 @@ export class AuthError extends Error {
   readonly code: AuthErrorCode;
   readonly status: number;
   readonly remainingAttempts?: number;
+  readonly retryAfterSeconds?: number;
 
   constructor({
     code,
     message,
     status = 400,
     remainingAttempts,
+    retryAfterSeconds,
   }: {
     code: AuthErrorCode;
     message: string;
     status?: number;
     remainingAttempts?: number;
+    retryAfterSeconds?: number;
   }) {
     super(message);
     this.code = code;
     this.status = status;
     this.remainingAttempts = remainingAttempts;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -470,4 +474,222 @@ export function getClientMeta(req: Request): {
   const ip = req.headers.get("x-forwarded-for") ?? undefined;
   const ua = req.headers.get("user-agent") ?? undefined;
   return { ipAddress: ip, userAgent: ua };
+}
+
+/**
+ * Lista las sesiones activas de un usuario con metadatos de dispositivo.
+ */
+export async function getUserSessions(userId: string) {
+  const sessions = await prisma.session.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return sessions.map((s) => ({
+    id: s.id,
+    deviceAgent: s.deviceAgent ?? "Dispositivo desconocido",
+    ipAddress: s.ipAddress ?? "IP desconocida",
+    expiresAt: s.expiresAt,
+    createdAt: s.createdAt,
+    isCurrent: false, // Se marca desde el caller con el token actual
+  }));
+}
+
+/**
+ * Revoca (elimina) una sesión específica por su ID.
+ */
+export async function revokeSession(sessionId: string, userId: string) {
+  await prisma.session.delete({
+    where: { id: sessionId },
+  });
+}
+
+/**
+ * Revoca todas las sesiones de un usuario excepto una (la actual).
+ */
+export async function revokeAllOtherSessions(userId: string, keepSessionId: string) {
+  await prisma.session.deleteMany({
+    where: {
+      userId,
+      id: { not: keepSessionId },
+    },
+  });
+}
+
+/**
+ * Cambia el nombre de usuario tras verificar la contraseña actual.
+ */
+export async function updateUsername({
+  userId,
+  currentPassword,
+  newUsername,
+}: {
+  userId: string;
+  currentPassword: string;
+  newUsername: string;
+}) {
+  validateUsername(newUsername);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
+  }
+
+  const usernameTaken = await prisma.user.findUnique({ where: { username: newUsername } });
+  if (usernameTaken && usernameTaken.id !== userId) {
+    throw new AuthError({ code: "USERNAME_TAKEN", message: "El nombre de usuario ya está en uso", status: 409 });
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { username: newUsername },
+  });
+
+  await prisma.activityLog.create({
+    data: { userId, action: "username_changed", ipAddress: undefined, userAgent: undefined },
+  });
+
+  return { username: newUsername };
+}
+
+/**
+ * Cambia la contraseña tras verificar la actual.
+ */
+export async function changePassword({
+  userId,
+  currentPassword,
+  newPassword,
+}: {
+  userId: string;
+  currentPassword: string;
+  newPassword: string;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
+  }
+
+  const passwordHash = hashPassword(newPassword);
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash },
+  });
+
+  await prisma.activityLog.create({
+    data: { userId, action: "password_changed", ipAddress: undefined, userAgent: undefined },
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Elimina la cuenta del usuario tras verificar contraseña y código OTP.
+ * Revoca todas las sesiones y limpia datos relacionados.
+ */
+export async function deleteAccount({
+  userId,
+  currentPassword,
+  otpCode,
+}: {
+  userId: string;
+  currentPassword: string;
+  otpCode: string;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
+  }
+
+  // Verificar código OTP de propósito TWO_FACTOR o PASSWORD_RESET
+  const codeRecord = await prisma.verificationCode.findFirst({
+    where: {
+      userId,
+      purpose: "TWO_FACTOR",
+      consumedAt: null,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!codeRecord) {
+    throw new AuthError({ code: "OTP_EXPIRED", message: "Código de verificación no encontrado o expirado", status: 410 });
+  }
+
+  const candidateHash = hashOtpCode(otpCode.trim());
+  const validCode =
+    candidateHash.length === codeRecord.codeHash.length &&
+    crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(codeRecord.codeHash));
+
+  if (!validCode) {
+    throw new AuthError({ code: "OTP_INVALID", message: "Código inválido", status: 400 });
+  }
+
+  await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId } }),
+    prisma.verificationCode.update({
+      where: { id: codeRecord.id },
+      data: { consumedAt: new Date() },
+    }),
+    prisma.user.delete({ where: { id: userId } }),
+    prisma.activityLog.create({
+      data: { userId, action: "account_deleted", ipAddress: undefined, userAgent: undefined },
+    }),
+  ]);
+
+  return { ok: true };
+}
+
+/**
+ * Genera un código OTP de verificación para eliminación de cuenta (purpose TWO_FACTOR).
+ */
+export async function generateAccountDeletionOtp(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+  }
+
+  // Invalidar códigos previos no consumidos de este propósito
+  await prisma.verificationCode.updateMany({
+    where: {
+      userId,
+      purpose: "TWO_FACTOR",
+      consumedAt: null,
+    },
+    data: { consumedAt: new Date() },
+  });
+
+  const otp = generateOtpCode();
+  const codeHash = hashOtpCode(otp);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  await prisma.verificationCode.create({
+    data: {
+      userId,
+      purpose: "TWO_FACTOR",
+      codeHash,
+      attempts: 0,
+      expiresAt,
+    },
+  });
+
+  await prisma.activityLog.create({
+    data: { userId, action: "account_deletion_otp_generated", ipAddress: undefined, userAgent: undefined },
+  });
+
+  return { otp };
 }

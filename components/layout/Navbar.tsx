@@ -4,7 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
+import { useAuth } from "@/context/AuthContext";
 import { Menu, X, Heart, ChevronDown, BookOpen, Book, Compass, MessageSquareCode, Bookmark } from "lucide-react";
+import UserProfileMenu from "@/components/profile/UserProfileMenu";
 
 export default function Navbar() {
   const router = useRouter();
@@ -17,6 +19,7 @@ export default function Navbar() {
   const [favoritesMobileMsg, setFavoritesMobileMsg] = useState(false);
   
   const { isSignedIn, isLoaded } = useUser();
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   const isActive = (path: string) => pathname === path;
 
@@ -24,6 +27,7 @@ export default function Navbar() {
   const isManhwa = pathname.startsWith("/manhwas");
   const isManga = pathname.startsWith("/mangas");
   const isDiscover = pathname.startsWith("/discover");
+  const isSettings = pathname.startsWith("/settings");
 
   // Configuración de temas para el Navbar
   const theme = isManhwa
@@ -45,6 +49,15 @@ export default function Navbar() {
         activeLink: "text-pink-400 font-medium bg-pink-500/10",
         dropdownBg: "bg-[#1d0f20]",
         signUpHover: "hover:bg-pink-500/10 hover:border-pink-500/30",
+      }
+    : isSettings
+    ? {
+        navBg: "bg-[#0c101d]/95",
+        border: "border-white/10",
+        accentText: "text-sky-400",
+        hoverText: "hover:text-white",
+        activeLink: "text-sky-400 font-medium",
+        dropdownBg: "bg-[#0c101d]",
       }
     : isDiscover
     ? {

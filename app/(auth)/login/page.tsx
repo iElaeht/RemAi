@@ -1,17 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 
 export default function LoginPage() {
   const [emailOrUsername, setEmailOrUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showDomainChips, setShowDomainChips] = useState(false);
+  const [fieldFeedback, setFieldFeedback] = useState<{
+    type: "error" | "success";
+    message: string;
+  } | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockCountdown, setLockCountdown] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setFieldFeedback(null);
+
+    if (isLocked) return;
+
     setLoading(true);
 
     try {
@@ -24,14 +36,29 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Credenciales inválidas");
+        const message = data.error || "Credenciales inválidas";
+        const lower = message.toLowerCase();
+        if (lower.includes("bloque") || lower.includes("lock") || lower.includes("intentos")) {
+          setIsLocked(true);
+          setLockCountdown(600);
+          setError("Cuenta bloqueada temporalmente por intentos fallidos.");
+        } else {
+          setError(message);
+          showFeedback("error", message);
+        }
         setLoading(false);
         return;
       }
 
-      window.location.href = "/";
+      showFeedback("success", "Sesión iniciada correctamente");
+
+      // Redirigir a /discover por defecto, o a callbackUrl si es una ruta interna válida
+      const callbackUrl = new URLSearchParams(window.location.search).get("callbackUrl");
+      const isInternal = callbackUrl?.startsWith("/") && !callbackUrl.startsWith("//");
+      window.location.href = (isInternal ? callbackUrl : "/discover") || "/discover";
     } catch {
       setError("Error interno del servidor");
+      showFeedback("error", "Error interno del servidor");
       setLoading(false);
     }
   };
@@ -82,9 +109,9 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:bg-neutral-700 text-white font-bold rounded-lg transition-all"
             >
-              {loading ? "Entrando…" : "Ingresar"}
+              {showPassword ? EYE_OPEN : EYE_CLOSED}
             </button>
-          </form>
+          </div>
 
           <p className="mt-6 text-center text-neutral-400 text-sm">
             ¿No tienes cuenta?{" "}

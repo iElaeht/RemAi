@@ -5,7 +5,6 @@ import Link from "next/link";
 
 interface PasswordCheck {
   length: boolean;
-  lowercase: boolean;
   uppercase: boolean;
   digit: boolean;
   special: boolean;
@@ -14,7 +13,6 @@ interface PasswordCheck {
 function checkPassword(value: string): PasswordCheck {
   return {
     length: value.length >= 8,
-    lowercase: /[a-z]/.test(value),
     uppercase: /[A-Z]/.test(value),
     digit: /\d/.test(value),
     special: /[^a-zA-Z0-9]/.test(value),
@@ -33,6 +31,8 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPasswordChecks, setShowPasswordChecks] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // OTP step state
   const [otpCode, setOtpCode] = useState("");
@@ -43,20 +43,7 @@ export default function RegisterPage() {
   const checks = checkPassword(password);
   const allChecksMet = Object.values(checks).every((v) => v === true);
 
-  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setEmail(e.target.value);
-    const atIndex = e.target.value.indexOf("@");
-    if (atIndex >= 0) {
-      const domain = e.target.value.slice(atIndex);
-      setDomainHint(
-        domain.includes(".")
-          ? "Dominio válido"
-          : "Dominio incompleto (ej. @ejemplo.com)",
-      );
-    } else {
       setDomainHint("");
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +111,6 @@ export default function RegisterPage() {
   };
 
   const handleResend = async () => {
-    setResendEnabled(false);
     try {
       await fetch("/api/auth/resend-2fa", {
         method: "POST",
@@ -132,7 +118,6 @@ export default function RegisterPage() {
         body: JSON.stringify({ emailOrUsername: email }),
       });
     } finally {
-      setResendEnabled(true);
     }
   };
 
@@ -160,29 +145,8 @@ export default function RegisterPage() {
                 Crear cuenta
               </h2>
 
-              {error && (
-                <div className="mb-4 p-3 rounded-lg bg-red-900/20 border border-red-500/30 text-red-400 text-sm">
-                  {error}
-                </div>
-              )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-400 mb-1">
-                    Correo electrónico
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    className="w-full px-3 py-2 bg-neutral-950 border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none transition-all"
-                    placeholder="tucorreo@ejemplo.com"
-                    value={email}
-                    onChange={handleEmailChange}
-                  />
-                  {domainHint && (
-                    <p className="mt-1 text-xs text-neutral-500">{domainHint}</p>
-                  )}
-                </div>
+            </div>
 
                 <div>
                   <label className="block text-sm font-medium text-neutral-400 mb-1">

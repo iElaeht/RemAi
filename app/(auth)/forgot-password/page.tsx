@@ -5,8 +5,26 @@ import Link from "next/link";
 
 type Step = "email" | "verify" | "reset" | "done";
 
+interface PasswordCheck {
+  length: boolean;
+  uppercase: boolean;
+  digit: boolean;
+  special: boolean;
+}
+
+function checkPassword(value: string): PasswordCheck {
+  return {
+    length: value.length >= 8,
+    uppercase: /[A-Z]/.test(value),
+    digit: /\d/.test(value),
+    special: /[^a-zA-Z0-9]/.test(value),
+  };
+}
+
+type Step = "request" | "verify" | "reset" | "completed";
+
 export default function ForgotPasswordPage() {
-  const [step, setStep] = useState<Step>("email");
+  const [step, setStep] = useState<Step>("request");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [code, setCode] = useState("");
@@ -15,7 +33,14 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"info" | "success" | "error">("info");
+  const [useEmailMode, setUseEmailMode] = useState(true);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showDomainChips, setShowDomainChips] = useState(false);
+  const [domainHint, setDomainHint] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [attemptsRemaining, setAttemptsRemaining] = useState(5);
+  const [otpError, setOtpError] = useState("");
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,8 +65,8 @@ export default function ForgotPasswordPage() {
 
       setLoading(false);
       setStep("verify");
-      setMessageType("info");
       setMessage("Si la cuenta existe, se ha enviado un código de verificación.");
+      setAttemptsRemaining(5);
     } catch {
       setLoading(false);
       setError("Error interno del servidor");
@@ -51,7 +76,7 @@ export default function ForgotPasswordPage() {
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError("");
+    setOtpError("");
 
     try {
       const res = await fetch("/api/auth/forgot-password/verify", {
@@ -63,7 +88,8 @@ export default function ForgotPasswordPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Código inválido");
+        setAttemptsRemaining((c) => Math.max(0, c - 1));
+        setOtpError(data.error || "Código inválido");
         setLoading(false);
         return;
       }
@@ -72,7 +98,7 @@ export default function ForgotPasswordPage() {
       setStep("reset");
     } catch {
       setLoading(false);
-      setError("Error interno del servidor");
+      setOtpError("Error interno del servidor");
     }
   };
 
@@ -107,21 +133,18 @@ export default function ForgotPasswordPage() {
       }
 
       setLoading(false);
-      setStep("done");
-      setMessageType("success");
-      setMessage(
-        data.message || "Contraseña restablecida. Inicia sesión con tu nueva contraseña.",
-      );
+      setStep("completed");
     } catch {
       setLoading(false);
       setError("Error interno del servidor");
     }
   };
 
-  const handleBackToEmail = () => {
-    setStep("email");
+  const handleBackToRequest = () => {
+    setStep("request");
     setError("");
     setMessage("");
+    setOtpError("");
   };
 
   const renderStepHeader = (label: string, sub: string) => (
@@ -304,9 +327,9 @@ export default function ForgotPasswordPage() {
                   disabled={loading || newPassword !== confirmPassword || newPassword.length < 8}
                   className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:bg-neutral-700 text-white font-bold rounded-lg transition-all"
                 >
-                  {loading ? "Restableciendo…" : "Restablecer contraseña"}
+                  {showNewPassword ? EYE_OPEN : EYE_CLOSED}
                 </button>
-              </form>
+              </div>
 
               <p className="mt-4 text-center text-neutral-400 text-sm">
                 ¿Cambiaste de opinión?{" "}
@@ -314,7 +337,7 @@ export default function ForgotPasswordPage() {
                   onClick={handleBackToEmail}
                   className="text-sky-400 hover:underline font-medium"
                 >
-                  Volver al inicio
+                  {showConfirmPassword ? EYE_OPEN : EYE_CLOSED}
                 </button>
               </p>
             </>
