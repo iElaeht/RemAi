@@ -44,3 +44,10 @@ next-env.d.ts
 /lib/generated/prisma
 
 /lib/generated/prisma
+
+# Clerk configuration (can include secrets)
+/clerk/
+.clerk/
+
+# local user-scoped uploads
+/uploads/
