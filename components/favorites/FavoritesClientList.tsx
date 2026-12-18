@@ -10,12 +10,12 @@ import FavoritesPagination from "./FavoritesPagination";
 import { removeFavorite } from "@/actions/Favorites";
 
 interface FavoriteItem {
-  id: string | number;
-  manga_id: string;
+  id: string;
+  mangaId: string;
   type: string;
   title: string;
-  cover_image: string;
-  created_at?: string;
+  coverImage: string | null;
+  createdAt: Date;
 }
 
 export default function FavoritesClientList({ favorites }: { favorites: FavoriteItem[] }) {
@@ -24,7 +24,6 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
   const [isPending, startTransition] = useTransition();
   const [isLoading, setIsLoading] = useState(false);
 
-  // Estados para el modal de confirmación de borrado
   const [itemToDelete, setItemToDelete] = useState<FavoriteItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -38,44 +37,17 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
 
   const ITEMS_PER_PAGE = 20;
 
-  const [viewMode, setViewMode] = useState<"grid" | "list">(() => {
-    if (typeof window !== "undefined") {
-      return (localStorage.getItem("favorites_view_mode") as "grid" | "list") || "grid";
-    }
-    return "grid";
-  });
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   useEffect(() => {
     localStorage.setItem("favorites_view_mode", viewMode);
   }, [viewMode]);
 
-  useEffect(() => {
-    if (!typeParam || !sortParam || !pageParam) {
-      const params = new URLSearchParams(searchParams.toString());
-      if (!typeParam) params.set("type", "all");
-      if (!sortParam) params.set("sort", "recent");
-      if (!pageParam) params.set("page", "1");
-      router.replace(`?${params.toString()}`, { scroll: false });
-    }
-  }, [typeParam, sortParam, pageParam, searchParams, router]);
-
   const updateQueryParam = (key: string, value: string) => {
-    setIsLoading(true);
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(searchParams);
     params.set(key, value);
-    if (key !== "page") params.set("page", "1");
-    
-    startTransition(() => {
-      router.push(`?${params.toString()}`, { scroll: false });
-    });
+    router.push(`?${params.toString()}`);
   };
-
-  useEffect(() => {
-    if (!isPending) {
-      const timer = setTimeout(() => setIsLoading(false), 150);
-      return () => clearTimeout(timer);
-    }
-  }, [isPending, searchParams]);
 
   const handleTypeChange = (type: string) => {
     updateQueryParam("type", type);
@@ -90,14 +62,12 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Función para confirmar y ejecutar la eliminación
   const confirmDelete = async () => {
     if (!itemToDelete) return;
     setIsDeleting(true);
 
     try {
       await removeFavorite(itemToDelete.id);
-      
       setIsDeleting(false);
       setItemToDelete(null);
     } catch (error) {
@@ -109,20 +79,11 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
 
   const filteredFavorites = favorites.filter((fav) => {
     if (selectedType === "all") return true;
-    return fav.type.toLowerCase() === selectedType.toLowerCase();
+    return fav.type === selectedType;
   });
 
   const sortedFavorites = [...filteredFavorites].sort((a, b) => {
-    if (sortOrder === "az") {
-      return a.title.localeCompare(b.title);
-    }
-    if (sortOrder === "za") {
-      return b.title.localeCompare(a.title);
-    }
-    if (sortOrder === "oldest") {
-      return (Number(a.id) || 0) - (Number(b.id) || 0);
-    }
-    return (Number(b.id) || 0) - (Number(a.id) || 0);
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
   const totalPages = Math.ceil(sortedFavorites.length / ITEMS_PER_PAGE) || 1;
@@ -131,150 +92,93 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
 
   return (
     <div className="flex flex-col gap-6 relative">
-      <FavoritesFilters 
-        selectedType={selectedType}
-        setSelectedType={handleTypeChange}
-        sortOrder={sortOrder}
-        setSortOrder={handleSortChange}
-        totalCount={sortedFavorites.length}
-        viewMode={viewMode}
-        setViewMode={setViewMode}
-      />
+      <div className="flex gap-4 flex-wrap items-center">
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-neutral-400">Tipo:</label>
+          <select
+            value={selectedType}
+            onChange={(e) => handleTypeChange(e.target.value)}
+            className="bg-[#111827] border border-neutral-600 rounded-lg px-3 py-2 text-neutral-200 focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none"
+          >
+            <option value="all">Todos</option>
+            <option value="MANGA">Manga</option>
+            <option value="MANHWA">Manhwa</option>
+          </select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-neutral-400">Orden:</label>
+          <select
+            value={sortOrder}
+            onChange={(e) => handleSortChange(e.target.value)}
+            className="bg-[#111827] border border-neutral-600 rounded-lg px-3 py-2 text-neutral-200 focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none"
+          >
+            <option value="recent">Recientes</option>
+            <option value="oldest">Más antiguos</option>
+          </select>
+        </div>
+      </div>
 
-      {isLoading || isPending ? (
-        viewMode === "grid" ? (
-          <div className="max-w-6xl mx-auto w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 animate-pulse">
-            {[...Array(ITEMS_PER_PAGE)].map((_, i) => (
-              <div key={i} className="flex flex-col bg-neutral-900/40 border border-white/5 rounded-2xl overflow-hidden p-2.5 gap-2">
-                <div className="aspect-[3/4] w-full bg-white/5 rounded-xl" />
-                <div className="h-3 bg-white/5 rounded w-4/5 mx-auto" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-pulse">
-            {[...Array(ITEMS_PER_PAGE)].map((_, i) => (
-              <div key={i} className="flex items-center bg-neutral-900/40 border border-white/5 rounded-2xl p-3 gap-4">
-                <div className="aspect-[3/4] w-20 bg-white/5 rounded-xl flex-shrink-0" />
-                <div className="flex flex-col flex-grow gap-2.5">
-                  <div className="w-12 h-3.5 bg-white/5 rounded-full" />
-                  <div className="h-4 bg-white/5 rounded w-4/5" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )
-      ) : sortedFavorites.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center bg-white/[0.02] border border-white/5 rounded-3xl p-8">
-          <BookOpen size={40} className="text-neutral-600 mb-3" />
-          <h3 className="text-base font-bold text-neutral-300 mb-1">No se encontraron resultados</h3>
-          <p className="text-neutral-500 text-xs max-w-xs">
-            No tienes elementos que coincidan con este filtro en tu colección.
-          </p>
+      {currentFavorites.length === 0 ? (
+        <div className="text-center py-20">
+          <BookOpen size={48} className="text-neutral-600 mb-4" />
+          <h3 className="text-lg font-bold text-neutral-300 mb-2">No hay favoritos</h3>
+          <p className="text-neutral-500 text-sm">No se encontraron favoritos con los filtros actuales.</p>
         </div>
       ) : (
         <>
           {viewMode === "grid" ? (
-            <div className="max-w-6xl mx-auto w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {currentFavorites.map((fav) => (
-                <div 
-                  key={fav.id} 
-                  className="group relative flex flex-col bg-neutral-900/40 hover:bg-neutral-900/80 border border-white/5 hover:border-sky-500/40 rounded-2xl overflow-hidden shadow-sm hover:shadow-lg hover:shadow-sky-500/10 transition-all duration-300 p-2.5"
-                >
-                  <Link 
-                    href={`/details/${fav.type}/${fav.manga_id}`}
-                    prefetch={false}
-                    className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-neutral-950 shadow-inner block"
-                  >
-                    {/* 1. Imagen Portada Grid */}
+                <div key={fav.id} className="bg-[#111827] border border-white/10 rounded-xl p-3">
+                  {fav.coverImage && (
                     <Image
-                      src={fav.cover_image}
+                      src={fav.coverImage}
                       alt={fav.title}
-                      fill
-                      unoptimized
-                      className="object-cover w-full h-full opacity-95 group-hover:opacity-100 transition-opacity duration-300"
+                      width={200}
+                      height={280}
+                      className="w-full h-auto rounded-lg mb-2"
+                      loading="lazy"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 group-hover:opacity-30 transition-opacity" />
-                    
-                    <span className={`absolute top-2 right-2 backdrop-blur-md px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider border shadow-sm ${
-                      fav.type === "manhwa" 
-                        ? "bg-rose-950/80 text-rose-400 border-rose-500/30" 
-                        : "bg-sky-950/80 text-sky-400 border-sky-500/30"
-                    }`}>
-                      {fav.type}
-                    </span>
-                  </Link>
-
+                  )}
+                  <h4 className="text-sm font-semibold text-white truncate">{fav.title}</h4>
+                  <span className="text-xs text-neutral-500">{fav.type}</span>
                   <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
+                    onClick={() => {
                       setItemToDelete(fav);
+                      setIsDeleting(false);
                     }}
-                    title="Eliminar de favoritos"
-                    className="absolute top-4 left-4 z-10 p-2.5 rounded-xl bg-neutral-950/80 hover:bg-rose-600 text-neutral-200 hover:text-white backdrop-blur-md border border-white/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all duration-200 shadow-lg hover:scale-105"
+                    className="mt-2 text-xs text-red-400 hover:text-red-300 underline"
                   >
-                    <Trash2 size={18} />
+                    Eliminar
                   </button>
-
-                  <div className="pt-2.5 px-1 pb-1 flex flex-col justify-center">
-                    <Link href={`/details/${fav.type}/${fav.manga_id}`} prefetch={false}>
-                      <h2 title={fav.title} className="text-[11px] font-medium text-neutral-300 hover:text-sky-400 transition-colors line-clamp-1 leading-tight text-center">
-                        {fav.title}
-                      </h2>
-                    </Link>
-                  </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="space-y-2">
               {currentFavorites.map((fav) => (
-                <div 
-                  key={fav.id} 
-                  className="group relative flex items-center bg-neutral-900/40 hover:bg-neutral-900/80 border border-white/5 hover:border-sky-500/40 rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:shadow-sky-500/10 transition-all duration-300 p-3 gap-4"
-                >
-                  <Link 
-                    href={`/details/${fav.type}/${fav.manga_id}`}
-                    prefetch={false}
-                    className="relative aspect-[3/4] w-20 rounded-xl overflow-hidden bg-neutral-950 flex-shrink-0 shadow-inner block"
-                  >
-                    {/* 2. Imagen Portada Lista */}
+                <div key={fav.id} className="flex items-center gap-3 bg-[#111827] border border-white/10 rounded-lg p-3">
+                  {fav.coverImage && (
                     <Image
-                      src={fav.cover_image}
+                      src={fav.coverImage}
                       alt={fav.title}
-                      fill
-                      unoptimized
-                      className="object-cover w-full h-full opacity-90 group-hover:opacity-100 transition-opacity duration-300"
+                      width={60}
+                      height={84}
+                      className="rounded-md mb-2"
+                      loading="lazy"
                     />
-                  </Link>
-
-                  <div className="flex flex-col justify-center flex-grow py-1 pr-10 gap-1.5">
-                    <span className={`w-fit px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border shadow-sm ${
-                      fav.type === "manhwa" 
-                        ? "bg-rose-950/80 text-rose-400 border-rose-500/30" 
-                        : "bg-sky-950/80 text-sky-400 border-sky-500/30"
-                    }`}>
-                      {fav.type}
-                    </span>
-
-                    <Link href={`/details/${fav.type}/${fav.manga_id}`} prefetch={false}>
-                      <h2 title={fav.title} className="text-sm font-medium text-neutral-200 hover:text-sky-400 transition-colors line-clamp-2 leading-snug">
-                        {fav.title}
-                      </h2>
-                    </Link>
+                  )}
+                  <div className="flex-1">
+                    <h4 className="text-sm font-semibold text-white">{fav.title}</h4>
+                    <span className="text-xs text-neutral-500">{fav.type}</span>
                   </div>
-
                   <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
+                    onClick={() => {
                       setItemToDelete(fav);
                     }}
-                    title="Eliminar de favoritos"
-                    className="absolute right-3 p-2.5 rounded-xl bg-neutral-900/90 hover:bg-rose-600 text-neutral-300 hover:text-white border border-white/10 hover:border-rose-500/30 transition-all duration-200 shadow-md hover:scale-105"
+                    className="text-xs text-red-400 hover:text-red-300 underline"
                   >
-                    <Trash2 size={18} />
+                    Eliminar
                   </button>
                 </div>
               ))}
@@ -289,74 +193,26 @@ export default function FavoritesClientList({ favorites }: { favorites: Favorite
         </>
       )}
 
-      {/* ================= MODAL DE CONFIRMACIÓN DE BORRADO ================= */}
       {itemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="relative w-full max-w-md bg-neutral-900 border border-white/10 rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center">
-            
-            <button 
-              onClick={() => !isDeleting && setItemToDelete(null)}
-              className="absolute top-4 right-4 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <X size={18} />
-            </button>
-
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 mb-4 shadow-inner">
-              <AlertTriangle size={24} />
-            </div>
-
-            <h3 className="text-lg font-bold text-neutral-100 mb-1">
-              ¿Eliminar de favoritos?
-            </h3>
-            
-            <p className="text-xs text-neutral-400 mb-4 max-w-xs">
-              Estás a punto de eliminar <span className="text-neutral-200 font-medium">"{itemToDelete.title}"</span> de tu colección de favoritos.
-            </p>
-
-            <div className="flex items-center gap-3 w-full bg-neutral-950/50 border border-white/5 rounded-2xl p-2.5 mb-6 text-left">
-              <div className="relative w-10 h-12 rounded-lg overflow-hidden flex-shrink-0">
-                {/* 3. Imagen del Modal de Confirmación */}
-                <Image 
-                  src={itemToDelete.cover_image} 
-                  alt={itemToDelete.title} 
-                  fill
-                  unoptimized
-                  className="object-cover" 
-                />
-              </div>
-              <div className="flex flex-col overflow-hidden">
-                <span className="text-[10px] uppercase font-bold text-neutral-500">{itemToDelete.type}</span>
-                <span className="text-xs font-medium text-neutral-300 truncate">{itemToDelete.title}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 w-full">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setItemToDelete(null)}>
+          <div className="bg-[#0b1120] border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-white mb-4">Eliminar favorito</h3>
+            <p className="text-neutral-400 mb-6">¿Estás seguro de que quieres eliminar "{itemToDelete.title}" de tus favoritos?</p>
+            <div className="flex gap-3">
               <button
-                type="button"
+                onClick={confirmDelete}
                 disabled={isDeleting}
+                className="flex-1 py-3 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold rounded-lg transition-colors"
+              >
+                {isDeleting ? "Eliminando…" : "Eliminar"}
+              </button>
+              <button
                 onClick={() => setItemToDelete(null)}
-                className="flex-1 py-2.5 px-4 rounded-xl font-medium text-xs text-neutral-300 bg-white/5 hover:bg-white/10 border border-white/5 transition-all"
+                className="flex-1 py-3 bg-white/5 border border-white/10 text-white hover:bg-white/10 font-bold rounded-lg transition-colors"
               >
                 Cancelar
               </button>
-              
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={confirmDelete}
-                className="flex-1 py-2.5 px-4 rounded-xl font-medium text-xs text-white bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-600/20 transition-all flex items-center justify-center gap-2"
-              >
-                {isDeleting ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Eliminando...</span>
-                  </>
-                ) : (
-                  <span>Sí, eliminar</span>
-                )}
-              </button>
             </div>
-
           </div>
         </div>
       )}

@@ -31,7 +31,7 @@ function buildTransport() {
     port,
     secure,
     auth: { user, pass },
-    tls: { rejectUnauthorized: false },
+    ...(process.env.NODE_ENV === "development" && { tls: { rejectUnauthorized: false } }),
   });
 }
 

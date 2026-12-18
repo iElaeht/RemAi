@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useAuth } from "@/context/AuthContext";
 import Image from "next/image";
-import { Edit2, CornerUpLeft, Trash2 } from "lucide-react";
+import { Edit2, Trash2 } from "lucide-react";
 import { Comment } from "@/types/comment";
 import DOMPurify from "dompurify";
 
@@ -24,9 +24,9 @@ export default function CommentView({
   onDelete,
   onOpenImage,
 }: CommentViewProps) {
-  const { user } = useUser();
-  const isOwner = user?.id === comment.user_id;
-  
+  const { user } = useAuth();
+  const isOwner = user?.id === comment.userId;
+
   const [avatarError, setAvatarError] = useState(false);
   const [imageError, setImageError] = useState(false);
 
@@ -40,83 +40,87 @@ export default function CommentView({
       {/* CABECERA */}
       <div className="flex justify-between items-start gap-4">
         <div className="flex items-center gap-3">
-          <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-white/5 flex-shrink-0">
-            {!avatarError && comment.avatar_url ? (
-              <Image
-                src={comment.avatar_url}
-                alt={comment.username}
-                fill
-                unoptimized
-                className="object-cover"
-                onError={() => setAvatarError(true)}
-              />
-            ) : (
-              <div className="flex items-center justify-center h-full text-[10px] text-neutral-400 bg-neutral-800">
-                {comment.username.charAt(0).toUpperCase()}
+          <div className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-white/10 flex-shrink-0">
+            <img
+              src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.username || "user"}`}
+              alt="Avatar"
+              className="w-full h-full object-cover"
+              onError={() => setAvatarError(true)}
+            />
+            {avatarError && (
+              <div className="flex items-center justify-center h-full text-[9px] text-neutral-400 bg-neutral-800">
+                U
               </div>
             )}
           </div>
-          <span className="text-sm font-semibold text-white tracking-wide">
-            {comment.username}
-          </span>
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold text-white">{comment.username}</span>
+            <span className="text-xs text-neutral-500">{formattedDate}</span>
+          </div>
         </div>
 
-        {isOwner && (
-          <div className="flex items-center gap-4">
-            <button
-              onClick={onEdit}
-              className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer"
-            >
-              <Edit2 size={14} />
-              <span className="hidden sm:inline">Editar</span>
-            </button>
-
-            <button
-              onClick={onDelete}
-              className="flex items-center gap-1.5 text-xs text-red-400/70 hover:text-red-400 transition-colors cursor-pointer"
-            >
-              <Trash2 size={14} />
-              <span className="hidden sm:inline">Eliminar</span>
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {isOwner && (
+            <>
+              <button
+                onClick={onEdit}
+                className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
+              >
+                <Edit2 size={16} />
+              </button>
+              <button
+                onClick={onDelete}
+                className="p-1.5 text-neutral-400 hover:text-red-400 transition-colors"
+              >
+                <Trash2 size={16} />
+              </button>
+            </>
+          )}
+          <button
+            onClick={onReply}
+            className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 15 21 6 15 12"></polyline><path d="M7 10l5 5 5-5"></path><line x1="7" x2="21" y1="6" y2="18"></line></svg>
+          </button>
+          <button
+            onClick={onOpenImage}
+            className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
+            disabled={!comment.imageUrl}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          </button>
+        </div>
       </div>
 
       {/* CUERPO */}
       <div className="flex flex-col ml-0 sm:ml-12 gap-3">
-        <div
-          className="text-[15px] text-neutral-200 leading-relaxed prose prose-invert"
-          dangerouslySetInnerHTML={{ __html: sanitizedContent }}
-        />
+        <div className="prose prose-sm text-neutral-200 max-w-none">
+          {sanitizedContent}
+        </div>
 
-        {comment.image_url && !imageError && (
-          <div 
-            className="relative overflow-hidden rounded-xl border border-white/10 mt-1 max-w-[280px] aspect-[4/3] cursor-pointer group"
-            onClick={onOpenImage}
-          >
+        {comment.imageUrl && (
+          <div className="mt-2">
             <Image
-              src={comment.image_url}
-              alt="Adjunto"
-              fill
-              unoptimized
-              className="object-cover group-hover:scale-105 transition-transform duration-500"
+              src={comment.imageUrl}
+              alt="Imagen adjunta"
+              className="w-full h-48 object-cover rounded-lg cursor-pointer"
+              onClick={onOpenImage}
               onError={() => setImageError(true)}
             />
+            {imageError && (
+              <div className="text-xs text-neutral-500 mt-1">No se pudo cargar la imagen</div>
+            )}
           </div>
         )}
       </div>
 
       {/* FOOTER */}
       <div className="flex items-center gap-3 mt-2 ml-0 sm:ml-12">
-        <span className="text-[11px] font-medium text-neutral-500">
-          {formattedDate}
-        </span>
-        <span className="text-neutral-700">•</span>
         <button
           onClick={onReply}
-          className="flex items-center gap-1.5 text-[12px] font-semibold text-blue-400/80 hover:text-blue-300 transition-colors cursor-pointer"
+          className="flex items-center gap-1 text-xs text-neutral-500 hover:text-blue-400 transition-colors"
         >
-          <CornerUpLeft size={13} />
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 15 21 6 15 12"></polyline><path d="M7 10l5 5 5-5"></path><line x1="7" x2="21" y1="6" y2="18"></line></svg>
           Responder
         </button>
       </div>

@@ -164,13 +164,3 @@ model Feedback {
   @@map("feedback")
 }
 
-model MangaTranslation {
-  id            String   @id @default(cuid())
-  mangaId       String   @unique
-  descriptionEs String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([mangaId])
-  @@map("manga_translations")
-}

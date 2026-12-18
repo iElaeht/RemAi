@@ -1,46 +1,63 @@
 'use client';
 
-import { useState } from 'react';
-import { useUser, useAuth } from '@clerk/nextjs';
+import { useState, useEffect } from 'react';
 import Navbar from "@/components/layout/Navbar";
-import { getSupabaseClient } from '@/lib/supabase';
-import { useEffect } from "react";
+import { getSession } from "@/lib/auth/session";
 
 export default function FeedbackPage() {
-  const { user, isLoaded, isSignedIn } = useUser();
-  const { getToken } = useAuth();
-  
   const [type, setType] = useState('Reporte');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [user, setUser] = useState<{ id: string; email: string; username: string | null; role: string } | null>(null);
 
   useEffect(() => {
     document.title = "Centro de Ayuda | MangasRem";
+    loadUser();
   }, []);
-  
+
+  async function loadUser() {
+    try {
+      const res = await fetch("/api/auth/me", {
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated) {
+          setUser({
+            id: data.id,
+            email: data.email,
+            username: data.username,
+            role: data.role,
+          });
+        }
+      }
+    } catch {
+      // User not authenticated
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setLoading(true);
 
     try {
-      const token = await getToken({ template: 'supabase' });
-      if (!token) throw new Error("No se pudo obtener el token de autenticación");
-
-      const supabase = getSupabaseClient(token);
-
-      const { error } = await supabase.from('feedback').insert([
-        {
-          user_id: user.id,
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId: user.id,
           type,
           subject,
           description,
-        }
-      ]);
+        }),
+      });
 
-      if (error) throw error;
+      if (!res.ok) throw new Error("Error al enviar");
 
       setSuccess(true);
       setSubject('');
@@ -53,103 +70,78 @@ export default function FeedbackPage() {
     }
   };
 
-  if (!isLoaded) {
+  if (!user) {
     return (
-      <div className="min-h-screen bg-white text-neutral-900">
+      <div className="min-h-screen bg-[#0b1120] text-neutral-900">
         <Navbar />
         <main className="w-full max-w-2xl mx-auto py-10 sm:py-16 px-6 sm:px-8 flex justify-center items-center min-h-[50vh]">
-          <div className="w-6 h-6 border-2 border-neutral-300 border-t-neutral-900 rounded-full animate-spin" />
+          <div className="text-center">
+            <p className="text-white">Necesitas iniciar sesión para enviar comentarios.</p>
+          </div>
         </main>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 animate-in fade-in duration-300">
+    <div className="min-h-screen bg-[#0b1120] text-white animate-in fade-in duration-300">
       <Navbar />
 
-      {/* Contenedor responsivo centrado */}
       <main className="w-full max-w-2xl mx-auto py-10 sm:py-16 px-6 sm:px-8">
         <header className="mb-10 text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-neutral-950">Centro de Ayuda</h1>
-          <p className="text-neutral-500 mt-2">
-            ¿Tienes alguna sugerencia o encontraste un error? Cuéntanoslo aquí.
-          </p>
+          <h1 className="text-3xl font-bold">Centro de Ayuda</h1>
+          <p className="text-neutral-400 mt-2">Envíanos tus reportes y sugerencias</p>
         </header>
 
-        {!isSignedIn ? (
-          <div className="border border-neutral-200 p-6 sm:p-8 rounded-lg text-center bg-neutral-50 shadow-sm">
-            <h2 className="text-xl font-bold mb-2 text-neutral-900">Acceso restringido</h2>
-            <p className="text-neutral-600">Para enviar un reporte o sugerencia, debes iniciar sesión en MangasRem.</p>
-          </div>
-        ) : success ? (
-          <div className="bg-emerald-50 border border-emerald-200 p-6 sm:p-8 rounded-lg text-center shadow-sm">
-            <h2 className="text-xl font-bold text-emerald-800 mb-2">¡Gracias por tu aporte!</h2>
-            <p className="text-emerald-600">Hemos recibido tu {type.toLowerCase()} correctamente. Tu {type.toLowerCase()} nos ayuda a mejorar.</p>
-            <button 
-              onClick={() => setSuccess(false)} 
-              className="mt-6 text-sky-600 font-bold hover:underline cursor-pointer"
+        <form onSubmit={handleSubmit} className="space-y-6 max-w-lg mx-auto">
+          <div>
+            <label className="block text-sm font-medium text-neutral-300 mb-2">Tipo</label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className="w-full px-3 py-2 bg-[#111827] border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none"
             >
-              Enviar otro mensaje
-            </button>
+              <option value="Reporte">Reporte de error</option>
+              <option value="Sugerencia">Sugerencia</option>
+              <option value="Consulta">Consulta general</option>
+            </select>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label className="block text-xs sm:text-sm font-bold uppercase tracking-widest text-neutral-500 mb-2">
-                Tipo de mensaje
-              </label>
-              <select 
-                className="w-full p-3 border border-neutral-300 rounded-md bg-white focus:ring-2 focus:ring-sky-600 outline-none transition-all cursor-pointer"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-              >
-                <option>Reporte</option>
-                <option>Sugerencia</option>
-              </select>
-            </div>
 
-            <div>
-              <label className="block text-xs sm:text-sm font-bold uppercase tracking-widest text-neutral-500 mb-2">
-                Asunto
-              </label>
-              <input 
-                type="text" 
-                className="w-full p-3 border border-neutral-300 rounded-md focus:ring-2 focus:ring-sky-600 outline-none transition-all" 
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder={type === 'Reporte' ? 'Ej. El manga no carga...' : 'Ej. Agregar género H...'}
-                required 
-              />
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-neutral-300 mb-2">Asunto</label>
+            <input
+              type="text"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Asunto"
+              className="w-full px-3 py-2 bg-[#111827] border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none"
+            />
+          </div>
 
-            <div>
-              <label className="block text-xs sm:text-sm font-bold uppercase tracking-widest text-neutral-500 mb-2">
-                Descripción
-              </label>
-              <textarea 
-                className="w-full p-3 border border-neutral-300 rounded-md h-32 focus:ring-2 focus:ring-sky-600 outline-none transition-all resize-none" 
-                placeholder={type === 'Reporte' ? 'Describe detalladamente el error...' : 'Cuéntanos tu idea para mejorar...'}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                required
-              />
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-neutral-300 mb-2">Descripción</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={5}
+              placeholder="Cuéntanos qué ocurre o qué te gustaría mejorar..."
+              className="w-full px-3 py-2 bg-[#111827] border border-neutral-600 rounded-lg text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none"
+            />
+          </div>
 
-            <button 
-              disabled={loading}
-              className="w-full bg-neutral-950 text-white px-6 py-3 rounded-md font-bold hover:bg-neutral-800 transition active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {loading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                  <span>Enviando...</span>
-                </>
-              ) : (
-                `Enviar ${type}`
-              )}
-            </button>
-          </form>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:bg-neutral-700 text-white font-bold rounded-lg transition-all"
+          >
+            {loading ? "Enviando…" : "Enviar mensaje"}
+          </button>
+        </form>
+
+        {success && (
+          <div className="mt-6 p-4 bg-green-900/20 border border-green-500/30 rounded-lg text-green-400 text-sm">
+            ¡Mensaje enviado correctamente!
+          </div>
         )}
       </main>
     </div>

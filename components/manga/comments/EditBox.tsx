@@ -15,13 +15,12 @@ interface EditBoxProps {
 
 export default function EditBox({ comment, onCancel, onSuccess, onConfirmCancel }: EditBoxProps) {
   const [isSaving, setIsSaving] = useState(false);
-  
-  // Limpiamos el contenido: eliminamos la etiqueta, entidades &nbsp; y espacios extra
+
   const cleanContent = (content: string) => {
     return content
-      .replace(/<b>@.*?<\/b>/g, "") // Elimina la etiqueta del usuario
-      .replace(/&nbsp;/g, " ")       // Convierte &nbsp; a espacio normal
-      .trim();                      // Elimina espacios al inicio/final
+      .replace(/<b>@.*?<\/b>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .trim();
   };
 
   const initialMessage = cleanContent(comment.content);
@@ -34,17 +33,16 @@ export default function EditBox({ comment, onCancel, onSuccess, onConfirmCancel 
 
   const handleSave = async () => {
     if (!message.trim()) return;
-    
+
     setIsSaving(true);
     try {
-      // Reconstruimos: Siempre usamos la etiqueta limpia en negrita
       const fullContent = `<b>@${comment.username}</b> ${message.trim()}`;
       const result = await updateCommentAction({
         commentId: comment.id,
         content: fullContent,
-        mangaId: comment.manga_id
+        mangaId: comment.mangaId,
       });
-      
+
       if (result.success) onSuccess();
       else alert(result.error || "Error al actualizar");
     } catch (error) {
@@ -58,10 +56,10 @@ export default function EditBox({ comment, onCancel, onSuccess, onConfirmCancel 
     <div className="w-full bg-[#0a0f1d] border border-white/[0.08] rounded-xl p-3 shadow-2xl flex flex-col relative transition-all animate-in fade-in duration-300">
       <div className="flex justify-between items-start mb-3 gap-2">
         <div className="flex items-center gap-2 flex-grow overflow-hidden">
-          <Image 
-            src={comment.avatar_url || "/default-avatar.png"} 
-            alt={comment.username} 
-            width={32} height={32} 
+          <Image
+            src={comment.avatarUrl || "/default-avatar.png"}
+            alt={comment.username}
+            width={32} height={32}
             className="rounded-full border border-white/[0.1] flex-shrink-0"
           />
           <span className="text-sm font-bold text-white truncate">{comment.username}</span>
@@ -71,8 +69,8 @@ export default function EditBox({ comment, onCancel, onSuccess, onConfirmCancel 
           <button onClick={handleCancel} className="p-2 text-neutral-400 hover:text-red-400 transition-colors">
             <X size={18} />
           </button>
-          <button 
-            onClick={handleSave} 
+          <button
+            onClick={handleSave}
             disabled={isSaving}
             className="flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 hover:bg-blue-500 disabled:opacity-30 transition-all text-white"
           >

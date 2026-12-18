@@ -1,16 +1,15 @@
 'use server';
 
-import { auth } from '@clerk/nextjs/server';
-import { getSupabaseClient } from '@/lib/supabase';
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth/session";
 import { revalidatePath } from 'next/cache';
 
-// --- Interfaces ---
 interface CommentPayload {
   mangaId: string;
   content: string;
   username: string;
-  avatarUrl: string;
-  imageUrl?: string | null;
+  avatarUrl: string | null;
+  imageUrl: string | null;
   parentId?: string | null;
   replyToUsername?: string | null;
 }
@@ -21,37 +20,28 @@ interface UpdatePayload {
   mangaId: string;
 }
 
-// --- Acciones ---
-
 export async function addCommentAction(payload: CommentPayload) {
   try {
-    const { userId, getToken } = await auth();
-    
-    if (!userId) return { success: false, error: "Usuario no autenticado" };
+    const session = await getSession();
+
+    if (!session) return { success: false, error: "Usuario no autenticado" };
     if (!payload.content.trim() && !payload.imageUrl) return { success: false, error: "El comentario está vacío" };
 
-    const token = await getToken({ template: 'supabase' });
-    const supabase = getSupabaseClient(token!);
-
-    const { error } = await supabase
-      .from('comments')
-      .insert({
-        user_id: userId,
-        manga_id: payload.mangaId,
+    await prisma.comment.create({
+      data: {
+        userId: session.id,
+        mangaId: payload.mangaId,
         content: payload.content,
         username: payload.username,
-        avatar_url: payload.avatarUrl,
-        image_url: payload.imageUrl || null,
-        parent_id: payload.parentId || null,
-        reply_to_username: payload.replyToUsername || null
-      });
-
-    if (error) {
-      console.error("Supabase insert error:", error);
-      return { success: false, error: "No se pudo publicar el comentario." };
-    }
+        avatarUrl: payload.avatarUrl,
+        imageUrl: payload.imageUrl || null,
+        parentId: payload.parentId || null,
+        replyToUsername: payload.replyToUsername || null,
+      },
+    });
 
     revalidatePath(`/manga/${payload.mangaId}`);
+    revalidatePath(`/manhwa/${payload.mangaId}`);
     return { success: true };
   } catch (err) {
     return { success: false, error: "Error inesperado en el servidor." };
@@ -60,29 +50,53 @@ export async function addCommentAction(payload: CommentPayload) {
 
 export async function updateCommentAction(payload: UpdatePayload) {
   try {
-    const { userId, getToken } = await auth();
-    
-    if (!userId) return { success: false, error: "Usuario no autenticado" };
+    const session = await getSession();
+
+    if (!session) return { success: false, error: "Usuario no autenticado" };
     if (!payload.content.trim()) return { success: false, error: "El contenido no puede estar vacío" };
 
-    const token = await getToken({ template: 'supabase' });
-    const supabase = getSupabaseClient(token!);
-
     // Blindaje: Solo permitimos actualizar si el usuario es el dueño del comentario
-    const { error } = await supabase
-      .from('comments')
-      .update({ content: payload.content })
-      .eq('id', payload.commentId)
-      .eq('user_id', userId); // Verificación de seguridad en el nivel de query
+    const existing = await prisma.comment.findUnique({
+      where: { id: payload.commentId },
+    });
 
-    if (error) {
-      console.error("Supabase update error:", error);
-      return { success: false, error: "No se pudo actualizar el comentario." };
+    if (!existing || existing.userId !== session.id) {
+      return { success: false, error: "No eres el autor de este comentario." };
     }
 
+    await prisma.comment.update({
+      where: { id: payload.commentId },
+      data: { content: payload.content },
+    });
+
     revalidatePath(`/manga/${payload.mangaId}`);
+    revalidatePath(`/manhwa/${payload.mangaId}`);
     return { success: true };
   } catch (err) {
     return { success: false, error: "Error inesperado al actualizar." };
+  }
+}
+
+export async function deleteCommentAction(commentId: string, mangaId: string) {
+  try {
+    const session = await getSession();
+
+    if (!session) return { success: false, error: "Usuario no autenticado" };
+
+    const existing = await prisma.comment.findUnique({
+      where: { id: commentId },
+    });
+
+    if (!existing || existing.userId !== session.id) {
+      return { success: false, error: "No eres el autor de este comentario." };
+    }
+
+    await prisma.comment.delete({ where: { id: commentId } });
+
+    revalidatePath(`/manga/${mangaId}`);
+    revalidatePath(`/manhwa/${mangaId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: "Error inesperado al eliminar." };
   }
 }

@@ -1,6 +1,5 @@
-// rem-ai/app/favorites/page.tsx
-import { auth } from "@clerk/nextjs/server";
 import { getUserFavorites } from "@/actions/Favorites";
+import { getSession } from "@/lib/auth/session";
 import Link from "next/link";
 import { Bookmark, BookOpen, Compass } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
@@ -13,19 +12,15 @@ export const metadata = {
 };
 
 export default async function FavoritesPage() {
-  const { userId } = await auth();
+  const session = await getSession();
+  const userId = session?.id;
 
   return (
     <div className="bg-[#0b1120] min-h-screen text-white flex flex-col justify-between selection:bg-sky-500 selection:text-neutral-950">
-      
-      {/* 1. Navbar Superior */}
       <Navbar />
 
-      {/* 2. Contenido Principal */}
       <main className="flex-grow p-4 md:p-6 lg:p-8">
         <div className="max-w-[1200px] mx-auto flex flex-col gap-8 animate-in fade-in duration-500">
-          
-          {/* Cabecera de la sección centrada y sin descripción */}
           <div className="flex flex-col items-center justify-center gap-2 border-b border-white/10 pb-6 text-center">
             <h1 className="text-2xl md:text-3xl font-extrabold flex items-center justify-center gap-3">
               <Bookmark className="text-sky-400 fill-sky-400/20" size={28} />
@@ -40,7 +35,7 @@ export default async function FavoritesPage() {
               <p className="text-neutral-500 text-xs max-w-sm mb-6">
                 Necesitas iniciar sesión para ver y administrar tu lista de favoritos.
               </p>
-              <Link 
+              <Link
                 href="/discover"
                 className="px-6 py-3 bg-sky-500 hover:bg-sky-400 text-neutral-950 font-bold text-sm rounded-xl transition-all shadow-lg shadow-sky-500/20"
               >
@@ -50,18 +45,14 @@ export default async function FavoritesPage() {
           ) : (
             <FavoritesWrapper userId={userId} />
           )}
-
         </div>
       </main>
 
-      {/* 3. Footer Inferior */}
       <Footer />
-
     </div>
   );
 }
 
-// Componente servidor para obtener los datos de la base de datos
 async function FavoritesWrapper({ userId }: { userId: string }) {
   const favorites = await getUserFavorites(userId);
 
@@ -73,7 +64,7 @@ async function FavoritesWrapper({ userId }: { userId: string }) {
         <p className="text-neutral-500 text-xs max-w-sm mb-6">
           Explora nuestro catálogo y guarda tus títulos preferidos haciendo clic en el botón de favoritos de cada obra.
         </p>
-        <Link 
+        <Link
           href="/discover"
           className="flex items-center gap-2 px-5 py-2.5 bg-white/5 hover:bg-white/10 text-white font-bold text-xs rounded-xl transition-all border border-white/10"
         >
@@ -84,6 +75,5 @@ async function FavoritesWrapper({ userId }: { userId: string }) {
     );
   }
 
-  // Pasamos los favoritos al componente cliente con paginación
   return <FavoritesClientList favorites={favorites} />;
 }

@@ -5,7 +5,7 @@ import { Comment } from "@/types/comment";
 import CommentView from "./CommentView";
 import EditBox from "./EditBox";
 import ReplyBox from "./ReplyBox";
-import ImageModal from "./ImageModal"; // Importación del nuevo componente
+import ImageModal from "./ImageModal";
 
 interface CommentItemProps {
   comment: Comment;
@@ -21,22 +21,18 @@ export default function CommentItem({
   onConfirmCancel,
 }: CommentItemProps) {
   const [mode, setMode] = useState<"view" | "edit" | "reply">("view");
-  const [isModalOpen, setIsModalOpen] = useState(false); // Estado para controlar el modal
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Procesamos la fecha a formato dd-mm-yyyy de manera eficiente
   const formattedDate = useMemo(() => {
-    const date = new Date(comment.created_at);
+    const date = new Date(comment.createdAt);
     const day = String(date.getDate()).padStart(2, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const year = date.getFullYear();
     return `${day}-${month}-${year}`;
-  }, [comment.created_at]);
+  }, [comment.createdAt]);
 
   return (
-    <div
-      className={`w-full transition-all duration-300 ${isReply ? "ml-0" : ""}`}
-    >
-      {/* Vista principal */}
+    <div className={`w-full transition-all duration-300 ${isReply ? "ml-0" : ""}`}>
       {mode !== "edit" && (
         <CommentView
           comment={comment}
@@ -50,7 +46,6 @@ export default function CommentItem({
         />
       )}
 
-      {/* Edición */}
       {mode === "edit" && (
         <EditBox
           comment={comment}
@@ -60,23 +55,21 @@ export default function CommentItem({
         />
       )}
 
-      {/* Respuesta */}
       {mode === "reply" && (
         <ReplyBox
           parentId={comment.id}
           parentUsername={comment.username}
-          mangaId={comment.manga_id}
+          mangaId={comment.mangaId}
           onCancel={() => setMode("view")}
           onSuccess={() => setMode("view")}
         />
       )}
 
-      {/* Modal de Imagen (solo se renderiza si el comentario tiene imagen) */}
-      {comment.image_url && (
+      {comment.imageUrl && (
         <ImageModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
-          imageUrl={comment.image_url}
+          imageUrl={comment.imageUrl}
         />
       )}
     </div>

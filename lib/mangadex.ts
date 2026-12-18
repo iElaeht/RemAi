@@ -3,7 +3,6 @@ import { TAG_DICTIONARY } from "@/data/tagDictionary";
 import { cache } from 'react';
 import { MangaResponse, MangaCover, MangaDexCoverItem, MangaDexCoverResponse } from "@/types/mangadex";
 import { fetchAniListMedia, AniListCharacter } from './anilist';
-import { getTranslatedDescription } from "./translator";
 
 const MANGADEX_API_URL = "https://api.mangadex.org";
 const MANGADEX_COVERS_URL = "https://uploads.mangadex.org";
@@ -150,12 +149,7 @@ export const getMangaById = cache(async (id: string): Promise<MangaResponse | nu
 
       const cleaned = cleanDescription(rawDesc);
 
-      if (cleaned && cleaned !== "Sin descripción disponible.") {
-        const cacheId = `mangadex-${id}`;
-        finalDesc = await getTranslatedDescription(cacheId, cleaned);
-      } else {
-        finalDesc = "No hay descripción disponible.";
-      }
+      finalDesc = cleaned || "No hay descripción disponible.";
 
       sourceName = "MangaDex"; // <-- 3. Indicar que activó la cascada de MangaDex
       finalUrl = `https://mangadex.org/title/${id}`; // <-- 4. Asegurar la URL de MangaDex

@@ -1,5 +1,4 @@
 // lib/anilist.ts
-import { getTranslatedDescription } from "./translator";
 
 export interface AniListCharacter {
   id: number;
@@ -111,7 +110,7 @@ export async function fetchAniListMedia(
         console.log(
           `Consultando caché en Supabase con ID único (${cacheId}) o traduciendo descripción...`,
         );
-        const finalDesc = await getTranslatedDescription(cacheId, cleanDesc);
+        const finalDesc = cleanDesc;
 
         // 3. Mapeo de personajes con el detalle de rol estilo AniList
         const characters: AniListCharacter[] = (

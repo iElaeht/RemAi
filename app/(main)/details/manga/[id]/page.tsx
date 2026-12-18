@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import MangaView from "@/components/manga/MangaView";
 import Comments from "@/components/manga/comments/Comments";
 import SimilarMangas from "@/components/manga/similar/SimilarMangas";
-import { supabasePublic } from "@/lib/supabase";
 import { Comment } from "@/types/comment";
-import { auth } from "@clerk/nextjs/server";
 import { checkIsFavorite } from "@/actions/Favorites";
+import { getSession } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -31,7 +31,8 @@ export default async function MangaPage({ params }: PageProps) {
   const id = resolvedParams.id;
 
   // 1. Obtenemos el usuario de Clerk y validamos si es favorito de manera eficiente
-  const { userId } = await auth();
+  const session = await getSession();
+  const userId = session?.id;
 
   // 2. Obtenemos el manga y el estado de favorito en paralelo
   const [manga, isFavorite] = await Promise.all([
@@ -42,17 +43,15 @@ export default async function MangaPage({ params }: PageProps) {
   if (!manga) notFound();
 
   // 3. Ejecutamos comentarios y búsqueda de similares en paralelo
-  // Ahora getSimilarMangas solo requiere un argumento: (id)
   const [commentsResponse, similarMangas] = await Promise.all([
-    supabasePublic
-      .from("comments")
-      .select("*")
-      .eq("manga_id", id)
-      .order("created_at", { ascending: true }),
+    prisma.comment.findMany({
+      where: { mangaId: id },
+      orderBy: { createdAt: "asc" },
+    }),
     getSimilarMangas(id),
   ]);
 
-  const initialComments: Comment[] = commentsResponse.data || [];
+  const initialComments: Comment[] = commentsResponse as unknown as Comment[];
   
   return (
     <main className="bg-[#0b1120] min-h-screen text-white p-4 md:p-6 lg:p-8">
@@ -61,7 +60,7 @@ export default async function MangaPage({ params }: PageProps) {
         {/* Sección Manga (Con los props de favoritos inyectados) */}
         <MangaView 
           manga={manga} 
-          userId={userId} 
+          userId={userId ?? null} 
           initialIsFavorite={isFavorite} 
         />
 

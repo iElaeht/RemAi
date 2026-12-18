@@ -1,12 +1,12 @@
 export interface Comment {
   id: string;
-  user_id: string;
-  manga_id: string;
+  userId: string;
+  mangaId: string;
   content: string;
   username: string;
-  avatar_url: string;
-  image_url?: string | null;
-  parent_id?: string | null;
-  reply_to_username?: string | null;
-  created_at: string;
+  avatarUrl: string | null;
+  imageUrl?: string | null;
+  parentId?: string | null;
+  replyToUsername?: string | null;
+  createdAt: string;
 }
