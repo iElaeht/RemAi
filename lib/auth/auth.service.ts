@@ -8,7 +8,13 @@ import {
   hashOtpCode,
   generateSessionToken,
 } from "@/lib/auth/crypto";
-import { sendRegistrationCodeEmail } from "@/lib/mailer";
+import {
+  sendRegistrationCodeEmail,
+  sendEmailChangeConfirmEmail,
+  sendEmailChangeNotifyOldEmail,
+  sendPasswordChangeConfirmEmail,
+  sendNewDeviceAlertEmail,
+} from "@/lib/mailer";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,24}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -21,6 +27,8 @@ const MAX_LOGIN_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 10;
 const UNVERIFIED_CLEANUP_MINUTES = 30;
 const SESSION_TTL_DAYS = 14;
+const EMAIL_CHANGE_RATE_LIMIT_SECONDS = 60;
+const PASSWORD_CHANGE_RATE_LIMIT_SECONDS = 60;
 
 export type AuthErrorCode =
   | "EMAIL_TAKEN"
@@ -101,6 +109,33 @@ async function getLatestActiveCode(
     },
     orderBy: { createdAt: "desc" },
   });
+}
+
+async function getLatestCodeForPurpose(
+  userId: string,
+  purpose: VerificationPurpose,
+) {
+  return prisma.verificationCode.findFirst({
+    where: { userId, purpose },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+function assertRateLimitSeconds(
+  latest: { createdAt: Date } | null,
+  minSeconds: number,
+  message: string,
+): void {
+  if (!latest) return;
+  const elapsed = (Date.now() - latest.createdAt.getTime()) / 1000;
+  if (elapsed < minSeconds) {
+    throw new AuthError({
+      code: "OTP_MAX_ATTEMPTS",
+      message,
+      status: 429,
+      retryAfterSeconds: Math.ceil(minSeconds - elapsed),
+    });
+  }
 }
 
 async function validateAndConsumeOtp({
@@ -738,6 +773,8 @@ export async function authenticateUser({
   return user;
 }
 
+const DEVICE_ALERT_SETTINGS_URL = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/settings/sessions`;
+
 export async function createAuthSession({
   userId,
   deviceAgent,
@@ -752,6 +789,19 @@ export async function createAuthSession({
   const expiresAt = new Date(
     now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
   );
+
+  const previousSessions = await prisma.session.findMany({
+    where: {
+      userId,
+      revokedAt: null,
+      expiresAt: { gt: now },
+    },
+    select: { id: true, deviceAgent: true, createdAt: true },
+  });
+
+  const isNewDevice =
+    previousSessions.length > 0 &&
+    !previousSessions.some((s) => s.deviceAgent === deviceAgent);
 
   const [createdSession] = await prisma.$transaction([
     prisma.session.create({
@@ -774,6 +824,25 @@ export async function createAuthSession({
       },
     }),
   ]);
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true },
+  });
+
+  if (isNewDevice && user) {
+    try {
+      await sendNewDeviceAlertEmail({
+        to: user.email,
+        userAgent: deviceAgent ?? null,
+        ipAddress: ipAddress ?? null,
+        occurredAt: now.toISOString(),
+        settingsUrl: DEVICE_ALERT_SETTINGS_URL,
+      });
+    } catch (alertErr) {
+      console.error("Error sending new device alert email:", alertErr);
+    }
+  }
 
   return { token, sessionId: createdSession.id, userId, expiresAt };
 }
@@ -1024,6 +1093,13 @@ export async function requestEmailChangeToken({
     });
   }
 
+  const latest = await getLatestCodeForPurpose(userId, EMAIL_CHANGE_PURPOSE);
+  assertRateLimitSeconds(
+    latest,
+    EMAIL_CHANGE_RATE_LIMIT_SECONDS,
+    "Ya se solicitó un código recientemente. Intenta de nuevo en unos segundos.",
+  );
+
   const otp = generateOtpCode();
   const codeHash = hashOtpCode(otp);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
@@ -1060,6 +1136,12 @@ export async function requestEmailChangeToken({
     await sendRegistrationCodeEmail(user.email, otp);
   } catch (mailErr) {
     console.error("Error sending email change OTP:", mailErr);
+    const created = await getLatestActiveCode(userId, EMAIL_CHANGE_PURPOSE);
+    if (created) {
+      await prisma.verificationCode
+        .updateMany({ where: { id: created.id, consumedAt: null }, data: { consumedAt: new Date() } })
+        .catch(() => undefined);
+    }
     throw new AuthError({
       code: "INTERNAL_ERROR",
       message: "No se pudo enviar el correo de verificación",
@@ -1183,6 +1265,13 @@ export async function confirmEmailChange({
     }),
   ]);
 
+  try {
+    await sendEmailChangeConfirmEmail(normalizedEmail, token, user.email);
+    await sendEmailChangeNotifyOldEmail(user.email, normalizedEmail);
+  } catch (mailErr) {
+    console.error("Error sending email change confirmation emails:", mailErr);
+  }
+
   return { email: normalizedEmail, isEmailVerified: false };
 }
 
@@ -1214,6 +1303,13 @@ export async function requestPasswordChangeToken({
       status: 401,
     });
   }
+
+  const latest = await getLatestCodeForPurpose(userId, PASSWORD_CHANGE_PURPOSE);
+  assertRateLimitSeconds(
+    latest,
+    PASSWORD_CHANGE_RATE_LIMIT_SECONDS,
+    "Ya se solicitó un código recientemente. Intenta de nuevo en unos segundos.",
+  );
 
   const otp = generateOtpCode();
   const codeHash = hashOtpCode(otp);
@@ -1368,6 +1464,12 @@ export async function confirmPasswordChange({
       },
     }),
   ]);
+
+  try {
+    await sendPasswordChangeConfirmEmail(user.email);
+  } catch (mailErr) {
+    console.error("Error sending password change confirmation email:", mailErr);
+  }
 
   return { ok: true };
 }

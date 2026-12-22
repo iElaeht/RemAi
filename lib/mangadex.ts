@@ -1,11 +1,10 @@
 // lib/mangadex.ts
-import { TAG_DICTIONARY } from "@/data/tagDictionary";
 import { cache } from 'react';
 import { MangaResponse, MangaCover, MangaDexCoverItem, MangaDexCoverResponse } from "@/types/mangadex";
 import { fetchAniListMedia, AniListCharacter } from './anilist';
+import { mangadexFetch, mangaCoverUrl } from './mangadex-cache';
 
 const MANGADEX_API_URL = "https://api.mangadex.org";
-const MANGADEX_COVERS_URL = "https://uploads.mangadex.org";
 
 interface MangaDexManga {
   id: string;
@@ -23,15 +22,16 @@ interface MangaDexManga {
   }>;
 }
 
+interface MangaDexStatisticsResponse {
+  statistics: Record<string, { rating: { average: number } }>;
+}
+
 async function fetchMangaRating(mangaId: string): Promise<number> {
   try {
-    const res = await fetch(
+    const json = await mangadexFetch<MangaDexStatisticsResponse>(
       `${MANGADEX_API_URL}/statistics/manga/${mangaId}`,
-      { next: { revalidate: 3600 } }
+      { ttlMs: 3600000 },
     );
-    if (!res.ok) return 0;
-
-    const json = await res.json();
     const rating = json.statistics?.[mangaId]?.rating?.average;
 
     return typeof rating === "number" ? rating : 0;
@@ -43,26 +43,22 @@ async function fetchMangaRating(mangaId: string): Promise<number> {
 
 export const fetchMangaCovers = cache(async (mangaId: string): Promise<MangaCover[]> => {
   try {
-    const res = await fetch(
+    const data = await mangadexFetch<MangaDexCoverResponse & { result: string; data: MangaDexCoverItem[] }>(
       `${MANGADEX_API_URL}/cover?manga[]=${mangaId}&limit=100&order[volume]=asc`,
-      { next: { revalidate: 86400 } }
+      { ttlMs: 86400000 },
     );
-    if (!res.ok) return [];
-
-    const data: MangaDexCoverResponse = await res.json();
     if (!data.result || !data.data) return [];
 
     return data.data.map((cover: MangaDexCoverItem) => {
       const fileName = cover.attributes.fileName;
       const volume = cover.attributes.volume;
       const locale = cover.attributes.locale;
-      const imageUrl = `${MANGADEX_COVERS_URL}/covers/${mangaId}/${fileName}.512.jpg`;
 
       return {
         id: cover.id,
         volume: volume || "Extra",
         fileName,
-        imageUrl,
+        imageUrl: mangaCoverUrl(mangaId, fileName),
         locale,
       };
     });
@@ -78,13 +74,21 @@ export const fetchMangaCovers = cache(async (mangaId: string): Promise<MangaCove
  * 2. Si AniList no tiene la obra o carece de descripción, rescata la descripción nativa de MangaDex, 
  *    la limpia, la traduce y la almacena en caché usando el prefijo `mangadex-<uuid>`.
  */
+interface MangaDexMangaResponse {
+  data: {
+    id: string;
+    attributes: MangaDexManga["attributes"];
+    relationships: MangaDexManga["relationships"];
+  } | null;
+}
+
 export const getMangaById = cache(async (id: string): Promise<MangaResponse | null> => {
   try {
-    const res = await fetch(`${MANGADEX_API_URL}/manga/${id}?includes[]=cover_art&includes[]=author`, {
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
+    const json = await mangadexFetch<MangaDexMangaResponse>(
+      `${MANGADEX_API_URL}/manga/${id}?includes[]=cover_art&includes[]=author`,
+      { ttlMs: 3600000 },
+    );
+    if (!json?.data) return null;
     const attrs = json.data.attributes;
 
     const titlesToTry: string[] = [];
@@ -204,14 +208,12 @@ function mapMangaData(
     attrs.description.en ||
     ""
 
-  const coverFile = manga.relationships.find((r) => r.type === "cover_art")
-    ?.attributes?.fileName;
-  const authorName = manga.relationships.find((r) => r.type === "author")
-    ?.attributes?.name;
+    const coverFile = manga.relationships.find((r) => r.type === "cover_art")
+      ?.attributes?.fileName;
+    const authorName = manga.relationships.find((r) => r.type === "author")
+      ?.attributes?.name;
 
-  const coverUrl = coverFile
-  ? `${MANGADEX_COVERS_URL}/covers/${manga.id}/${coverFile}.256.jpg`
-  : "/placeholder.jpg";
+    const coverUrl = coverFile ? mangaCoverUrl(manga.id, coverFile) : "/placeholder.jpg";
 
   // Normalizamos a minúsculas para que coincida de forma segura con las claves del statusMap
   const mangaStatus = attrs.status ? attrs.status.toLowerCase() : "ongoing";

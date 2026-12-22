@@ -130,13 +130,14 @@ function button(text: string, url: string): string {
 
 /**
  * Envía código de verificación de registro (EMAIL_VERIFY).
+ * Plantilla diferenciada: verificación de nueva cuenta.
  */
-export async function sendRegistrationCodeEmail(to: string, code: string): Promise<void> {
-  const subject = `Tu código de verificación en ${APP_NAME}`;
+async function sendRegistrationCodeEmail(to: string, code: string): Promise<void> {
+  const subject = `Verifica tu correo en ${APP_NAME}`;
   const body = `
 <div style="font-size:15px;line-height:1.6;color:#d1d5db;">
   Hola, gracias por registrarte en <b>${APP_NAME}</b>.<br>
-  Usa el siguiente código para verificar tu correo y activar tu cuenta:
+  Usa el siguiente código para verificar tu correo y activar tu cuenta.
 </div>`;
   const text = `Hola, gracias por registrarte en ${APP_NAME}.\nTu código de verificación es: ${code}\nExpira en 10 minutos.\nSi no solicitaste este registro, ignora este correo.`;
   await sendMail({
@@ -149,13 +150,14 @@ export async function sendRegistrationCodeEmail(to: string, code: string): Promi
 
 /**
  * Envía código de restablecimiento de contraseña (PASSWORD_RESET).
+ * Plantilla diferenciada: recuperación de contraseña.
  */
-export async function sendPasswordResetCodeEmail(to: string, code: string): Promise<void> {
+async function sendPasswordResetCodeEmail(to: string, code: string): Promise<void> {
   const subject = `Restablece tu contraseña en ${APP_NAME}`;
   const body = `
 <div style="font-size:15px;line-height:1.6;color:#d1d5db;">
   Recibiste esta solicitud porque se pidió restablecer la contraseña de tu cuenta en <b>${APP_NAME}</b>.<br>
-  Usa el siguiente código para crear una contraseña nueva:
+  Usa el siguiente código para crear una contraseña nueva.
 </div>`;
   const text = `Recibiste esta solicitud porque se pidió restablecer la contraseña de tu cuenta en ${APP_NAME}.\nTu código es: ${code}\nExpira en 10 minutos.\nSi no solicitaste este cambio, ignora este correo.`;
   await sendMail({
@@ -167,9 +169,108 @@ export async function sendPasswordResetCodeEmail(to: string, code: string): Prom
 }
 
 /**
+ * Envía token de cambio de correo al correo NUEVO (confirmación).
+ * Plantilla diferenciada: confirmación de cambio de email.
+ */
+async function sendEmailChangeConfirmEmail(to: string, otp: string, fromEmail: string): Promise<void> {
+  const subject = `Confirma tu nuevo correo en ${APP_NAME}`;
+  const body = `
+<div style="font-size:15px;line-height:1.6;color:#d1d5db;">
+  Solicitaste cambiar el correo de tu cuenta en <b>${APP_NAME}</b>.<br>
+  El correo de origen es <b>${fromEmail}</b> y el nuevo correo de destino es este.<br>
+  Usa el siguiente código para confirmar el cambio:
+</div>`;
+  const text = `Solicitaste cambiar el correo de tu cuenta en ${APP_NAME}.\nCorreo de origen: ${fromEmail}\nTu código de confirmación es: ${otp}\nExpira en 10 minutos.\nSi no solicitaste este cambio, ignora este correo y revisa la seguridad de tu cuenta.`;
+  await sendMail({
+    to,
+    subject,
+    text,
+    html: darkPage(body, otp),
+  });
+}
+
+/**
+ * Envía notificación al correo ANTERIOR de que se solicitó un cambio.
+ * Plantilla diferenciada: aviso de seguridad al correo anterior.
+ */
+async function sendEmailChangeNotifyOldEmail(to: string, newEmail: string): Promise<void> {
+  const subject = `Solicitud de cambio de correo en ${APP_NAME}`;
+  const body = `
+<div style="font-size:15px;line-height:1.6;color:#d1d5db;">
+  Se recibió una solicitud para cambiar el correo electrónico de tu cuenta en <b>${APP_NAME}</b>.<br>
+  El nuevo correo solicitado es <b>${newEmail}</b>.<br>
+  Si no fuiste tú, ignora este correo pero te recomendamos revisar la seguridad de tu cuenta inmediatamente.
+</div>`;
+  const text = `Se recibió una solicitud para cambiar el correo electrónico de tu cuenta en ${APP_NAME}.\nNuevo correo solicitado: ${newEmail}\nSi no fuiste tú, ignora este correo pero te recomendamos revisar la seguridad de tu cuenta inmediatamente.`;
+  await sendMail({
+    to,
+    subject,
+    text,
+    html: darkPage(body),
+  });
+}
+
+/**
+ * Envía confirmación de cambio de contraseña.
+ * Plantilla diferenciada: aviso de seguridad por cambio de password.
+ */
+async function sendPasswordChangeConfirmEmail(to: string): Promise<void> {
+  const subject = `Tu contraseña se actualizó en ${APP_NAME}`;
+  const body = `
+<div style="font-size:15px;line-height:1.6;color:#d1d5db;">
+  Tu contraseña en <b>${APP_NAME}</b> se ha actualizado correctamente.<br>
+  Si no realizaste este cambio, accede a la configuración de tu cuenta y revisa tus sesiones activas inmediatamente.
+</div>`;
+  const text = `Tu contraseña en ${APP_NAME} se ha actualizado correctamente.\nSi no realizaste este cambio, accede a la configuración de tu cuenta y revisa tus sesiones activas inmediatamente.`;
+  await sendMail({
+    to,
+    subject,
+    text,
+    html: darkPage(body),
+  });
+}
+
+/**
+ * Envía alerta de nuevo dispositivo/sesión iniciada.
+ * Plantilla diferenciada: aviso de seguridad por nuevo inicio de sesión.
+ */
+async function sendNewDeviceAlertEmail({
+  to,
+  userAgent,
+  ipAddress,
+  occurredAt,
+  settingsUrl,
+}: {
+  to: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  occurredAt: string;
+  settingsUrl: string;
+}): Promise<void> {
+  const subject = `Nuevo inicio de sesión en ${APP_NAME}`;
+  const body = `
+<div style="font-size:15px;line-height:1.6;color:#d1d5db;">
+  Se detectó un nuevo inicio de sesión en tu cuenta de <b>${APP_NAME}</b>.<br>
+  <br>
+  <b>Fecha y hora:</b> ${occurredAt}<br>
+  <b>Dispositivo / navegador:</b> ${userAgent ?? "No disponible"}<br>
+  <b>Dirección IP aproximada:</b> ${ipAddress ?? "No disponible"}<br>
+  <br>
+  Si no fuiste tú, te recomendamos revisar y gestionar tus sesiones activas desde la configuración de cuenta.
+</div>`;
+  const text = `Se detectó un nuevo inicio de sesión en tu cuenta de ${APP_NAME}.\n\nFecha y hora: ${occurredAt}\nDispositivo / navegador: ${userAgent ?? "No disponible"}\nDirección IP aproximada: ${ipAddress ?? "No disponible"}\n\nSi no fuiste tú, revisa y gestiona tus sesiones activas desde la configuración de cuenta.\n\nGestionar dispositivos: ${settingsUrl}`;
+  await sendMail({
+    to,
+    subject,
+    text,
+    html: darkPage(body),
+  });
+}
+
+/**
  * Envía recordatorio de cuenta (EMAIL_VERIFY reenvío o recordatorio).
  */
-export async function sendAccountReminderEmail(to: string, username: string): Promise<void> {
+async function sendAccountReminderEmail(to: string, username: string): Promise<void> {
   const subject = `Tu cuenta en ${APP_NAME} está lista`;
   const body = `
 <div style="font-size:15px;line-height:1.6;color:#d1d5db;">
@@ -185,3 +286,16 @@ export async function sendAccountReminderEmail(to: string, username: string): Pr
     html: darkPage(body) + button("Iniciar sesión", loginUrl),
   });
 }
+
+/**
+ * Exporta todas las funciones de plantilla para uso externo.
+ */
+export {
+  sendRegistrationCodeEmail,
+  sendPasswordResetCodeEmail,
+  sendEmailChangeConfirmEmail,
+  sendEmailChangeNotifyOldEmail,
+  sendPasswordChangeConfirmEmail,
+  sendNewDeviceAlertEmail,
+  sendAccountReminderEmail,
+};

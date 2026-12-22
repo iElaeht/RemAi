@@ -4,6 +4,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import MangaCard from '@/components/manga/MangaCard';
+import { ScrollReveal } from '@/components/common/ScrollReveal';
 import { MangaResponse } from '@/types/mangadex';
 
 interface Props { 
@@ -57,12 +58,17 @@ export default function MangaSlider({ title, mangas }: Props) {
         <div className="overflow-hidden touch-pan-x" ref={emblaRef}>
           <div className="flex -ml-4"> 
             {displayMangas.map((manga, index) => (
-              <div 
-                key={`${manga.id}-${index}`} 
-                className="flex-[0_0_140px] md:flex-[0_0_200px] min-w-0 pl-4"
+              <ScrollReveal
+                key={`${manga.id}-${index}`}
+                delay={index * 60}
+                once={false}
               >
-                <MangaCard {...manga} />
-              </div>
+                <div 
+                  className="flex-[0_0_140px] md:flex-[0_0_200px] min-w-0 pl-4"
+                >
+                  <MangaCard {...manga} />
+                </div>
+              </ScrollReveal>
             ))}
           </div>
         </div>

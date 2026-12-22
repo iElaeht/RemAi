@@ -1,9 +1,20 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import ProfileSettingsClient from "@/components/settings/ProfileSettingsClient";
+import type { Metadata } from "next";
 
 interface EditProfilePageProps {
   params: Promise<{ username: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: EditProfilePageProps): Promise<Metadata> {
+  const { username } = await params;
+  return {
+    title: `Editar perfil · ${username} · RemAi`,
+    description: "Edita tu perfil de RemAi",
+  };
 }
 
 export default async function SettingsEditProfilePage({

@@ -1,5 +1,10 @@
 // api/manhwas/route.ts
 import { NextResponse } from "next/server";
+import { mangadexFetch, mangaCoverUrl } from "@/lib/mangadex-cache";
+import type {
+  MangaDexMangaListResponse,
+  MangaDexStatisticsResponse,
+} from "@/lib/mangadex-cache";
 
 // Forzamos que la ruta sea dinámica para evitar problemas con caché estática en Vercel
 export const dynamic = "force-dynamic";
@@ -89,17 +94,10 @@ export async function GET(request: Request) {
 
   try {
     // 4. Petición principal a la API de MangaDex con caché optimizada (5 minutos)
-    const res = await fetch(
+    const data = await mangadexFetch<MangaDexMangaListResponse>(
       `https://api.mangadex.org/manga?${query.toString()}`,
-      {
-        headers: { "User-Agent": "Rem-AI-App/1.0" },
-        next: { revalidate: 300 },
-      },
+      { ttlMs: 300000 },
     );
-
-    if (!res.ok)
-      return NextResponse.json({ results: [] }, { status: res.status });
-    const data = await res.json();
 
     if (!data.data || data.data.length === 0) {
       return NextResponse.json({ results: [], totalPages: 0 });
@@ -107,14 +105,10 @@ export async function GET(request: Request) {
 
     // 5. Recolectar IDs para pedir estadísticas con su propio caché de 5 minutos
     const manhwaIds = data.data.map((m: ManhwaData) => m.id);
-    const statsRes = await fetch(
+    const statsData = await mangadexFetch<MangaDexStatisticsResponse>(
       `https://api.mangadex.org/statistics/manga?${manhwaIds.map((id: string) => `manga[]=${id}`).join("&")}`,
-      {
-        headers: { "User-Agent": "Rem-AI-App/1.0" },
-        next: { revalidate: 300 },
-      },
+      { ttlMs: 300000 },
     );
-    const statsData = await statsRes.json();
 
     // 6. Mapear y formatear los resultados finales
     const formattedResults = data.data.map((manhwa: ManhwaData) => {
@@ -130,9 +124,7 @@ export async function GET(request: Request) {
           manhwa.attributes.title.en ||
           Object.values(manhwa.attributes.title)[0] ||
           "Sin título",
-        cover: fileName
-          ? `https://uploads.mangadex.org/covers/${manhwa.id}/${fileName}.256.jpg`
-          : "",
+        cover: fileName ? mangaCoverUrl(manhwa.id, fileName) : "",
         tags: manhwa.attributes.tags?.map((t) => t.attributes.name.en) || [],
         author: authorRel?.attributes?.name || "Autor desconocido",
         rating: stats ? stats.toFixed(1) : "0.0",

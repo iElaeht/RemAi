@@ -265,7 +265,7 @@ function ProfileSettingsContent({
       setError(restricted ? UNVERIFIED_SECTION_NOTICE : null);
       setStatusMessage(null);
       setActiveSection(nextSection);
-      router.replace(getSectionPath(nextSection, userData?.username), {
+      router.push(getSectionPath(nextSection, userData?.username), {
         scroll: false,
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
