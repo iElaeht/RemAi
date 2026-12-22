@@ -1,23 +1,13 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  User,
-  LogOut,
-  ChevronRight,
-  Sparkles,
-  Check,
-  Settings,
-} from "lucide-react";
-
-export type ProfileStatus = "online" | "idle" | "dnd" | "invisible";
+import { User, LogOut, Settings } from "lucide-react";
 
 interface UserProfileMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenProfile?: () => void;
-  onStatusChange?: (status: ProfileStatus) => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
   user: {
     username: string;
@@ -27,39 +17,10 @@ interface UserProfileMenuProps {
     avatarUrl?: string | null;
     bannerUrl?: string | null;
     bannerColor?: string | null;
-    customStatus?: string | null;
   };
   onSignOut: () => Promise<void>;
   anchorStyle?: React.CSSProperties;
 }
-
-const STATUS_META: Record<
-  ProfileStatus,
-  { label: string; dotClass: string; ringClass: string }
-> = {
-  online: {
-    label: "En línea",
-    dotClass: "bg-emerald-400",
-    ringClass: "ring-emerald-400/35",
-  },
-  idle: {
-    label: "Ausente",
-    dotClass: "bg-amber-400",
-    ringClass: "ring-amber-400/35",
-  },
-  dnd: {
-    label: "No molestar",
-    dotClass: "bg-rose-500",
-    ringClass: "ring-rose-500/35",
-  },
-  invisible: {
-    label: "Invisible",
-    dotClass: "bg-neutral-500",
-    ringClass: "ring-neutral-500/35",
-  },
-};
-
-const STATUS_ORDER: ProfileStatus[] = ["online", "idle", "dnd", "invisible"];
 
 function isSafeMediaUrl(url?: string | null): string | null {
   if (!url) return null;
@@ -76,23 +37,152 @@ function isSafeMediaUrl(url?: string | null): string | null {
   return null;
 }
 
+function isGifUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url, "http://localhost").pathname.toLowerCase();
+    return pathname.endsWith(".gif");
+  } catch {
+    return url.toLowerCase().includes(".gif");
+  }
+}
+
+interface FreezeGifProps {
+  src: string;
+  alt: string;
+  active: boolean;
+  className?: string;
+  onError?: () => void;
+}
+
+function FreezeGif({ src, alt, active, className, onError }: FreezeGifProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [readySrc, setReadySrc] = useState<string | null>(null);
+  const animated = isGifUrl(src);
+  const frameReady = animated && readySrc === src;
+
+  useEffect(() => {
+    if (!animated) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.decoding = "sync";
+    let cancelled = false;
+
+    img.onload = () => {
+      if (cancelled) return;
+      const natW = img.naturalWidth || 1;
+      const natH = img.naturalHeight || 1;
+      const dpr =
+        typeof window !== "undefined"
+          ? Math.min(window.devicePixelRatio || 1, 2)
+          : 1;
+
+      canvas.width = Math.round(natW * dpr);
+      canvas.height = Math.round(natH * dpr);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      try {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setReadySrc(src);
+      } catch {
+        setReadySrc(null);
+      }
+    };
+
+    img.onerror = () => {
+      if (!cancelled) {
+        setReadySrc(null);
+        onError?.();
+      }
+    };
+
+    img.src = src;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src, animated, onError]);
+
+  if (!animated) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        loading="eager"
+        decoding="sync"
+        onError={onError}
+        className={className}
+      />
+    );
+  }
+
+  const showAnimated = active || !frameReady;
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className={`h-full w-full object-cover transition-none ${
+          showAnimated ? "invisible" : "visible"
+        }`}
+      />
+      <img
+        src={src}
+        alt={alt}
+        loading="eager"
+        decoding="sync"
+        onError={onError}
+        className={`absolute inset-0 h-full w-full object-cover transition-none ${
+          showAnimated ? "visible" : "invisible"
+        }`}
+      />
+    </div>
+  );
+}
+
 export default function UserProfileMenu({
   isOpen,
   onClose,
   onOpenProfile,
-  onStatusChange,
   triggerRef,
   user,
   onSignOut,
   anchorStyle,
 }: UserProfileMenuProps) {
   const router = useRouter();
-  const [status, setStatus] = useState<ProfileStatus>("online");
-  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [avatarBroken, setAvatarBroken] = useState(false);
-  const [bannerBroken, setBannerBroken] = useState(false);
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
+  const [brokenBannerSrc, setBrokenBannerSrc] = useState<string | null>(null);
+  const [isCardHovered, setIsCardHovered] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const avatarSrc = isSafeMediaUrl(user.avatarUrl);
+  const bannerSrc = isSafeMediaUrl(user.bannerUrl);
+
+  const avatarBroken = Boolean(avatarSrc && brokenAvatarSrc === avatarSrc);
+  const bannerBroken = Boolean(bannerSrc && brokenBannerSrc === bannerSrc);
+
+  const handleAvatarError = useCallback(() => {
+    if (avatarSrc) setBrokenAvatarSrc(avatarSrc);
+  }, [avatarSrc]);
+
+  const handleBannerError = useCallback(() => {
+    if (bannerSrc) setBrokenBannerSrc(bannerSrc);
+  }, [bannerSrc]);
+
+  const closeMenu = useCallback(() => {
+    setIsCardHovered(false);
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -101,20 +191,17 @@ export default function UserProfileMenu({
       const target = event.target as Node;
       if (menuRef.current?.contains(target)) return;
       if (triggerRef?.current?.contains(target)) return;
-      setStatusPickerOpen(false);
-      onClose();
+      closeMenu();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setStatusPickerOpen(false);
-        onClose();
+        closeMenu();
       }
     };
 
     const handleScroll = () => {
-      setStatusPickerOpen(false);
-      onClose();
+      closeMenu();
     };
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -126,30 +213,22 @@ export default function UserProfileMenu({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("scroll", handleScroll);
     };
-  }, [isOpen, onClose, triggerRef]);
-
-  const handleSelectStatus = (next: ProfileStatus) => {
-    setStatus(next);
-    setStatusPickerOpen(false);
-    onStatusChange?.(next);
-  };
+  }, [isOpen, closeMenu, triggerRef]);
 
   const handleNavigateProfile = () => {
-    setStatusPickerOpen(false);
-    onClose();
+    closeMenu();
     if (onOpenProfile) {
       onOpenProfile();
       return;
     }
     const target = user.username
-      ? `/profile/${encodeURIComponent(user.username)}/edit`
-      : "/profile";
+      ? `/settings/profile/${encodeURIComponent(user.username)}/edit`
+      : "/settings/account";
     router.push(target);
   };
 
   const handleNavigateSettings = () => {
-    setStatusPickerOpen(false);
-    onClose();
+    closeMenu();
     router.push("/settings/account");
   };
 
@@ -157,21 +236,16 @@ export default function UserProfileMenu({
     setSigningOut(true);
     try {
       await onSignOut();
-      setStatusPickerOpen(false);
-      onClose();
+      closeMenu();
     } finally {
       setSigningOut(false);
     }
   };
 
-  const currentStatus = STATUS_META[status];
   const bannerColor = user.bannerColor || "#e11d48";
   const displayName = user.username || "Mi Perfil";
 
-  const avatarSrc = isSafeMediaUrl(user.avatarUrl);
   const showAvatar = Boolean(avatarSrc) && !avatarBroken;
-
-  const bannerSrc = isSafeMediaUrl(user.bannerUrl);
   const showBanner = Boolean(bannerSrc) && !bannerBroken;
 
   return (
@@ -181,95 +255,90 @@ export default function UserProfileMenu({
       aria-label="Menú de usuario"
       aria-hidden={!isOpen}
       style={anchorStyle}
-      className={`fixed right-4 top-[4.5rem] z-[70] flex w-[min(276px,calc(100vw-2rem))] origin-top-right flex-col overflow-visible rounded-2xl border border-white/10 bg-[#0d111a]/95 text-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-all duration-200 ease-out sm:right-6 lg:right-10 ${
+      onMouseEnter={() => setIsCardHovered(true)}
+      onMouseLeave={() => setIsCardHovered(false)}
+      onFocusCapture={() => setIsCardHovered(true)}
+      onBlurCapture={(e) => {
+        if (!menuRef.current?.contains(e.relatedTarget as Node | null)) {
+          setIsCardHovered(false);
+        }
+      }}
+      className={`fixed right-3 top-[4.75rem] z-[70] flex w-[min(320px,calc(100vw-1.5rem))] origin-top-right flex-col overflow-visible rounded-2xl border border-white/10 bg-[#0d111a]/95 text-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-all duration-200 ease-out sm:right-6 sm:w-[340px] md:w-[356px] lg:right-10 ${
         isOpen
           ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
           : "pointer-events-none -translate-y-2 scale-[0.97] opacity-0"
       }`}
     >
-      {/* Cabecera tipo cartel con espacio dedicado para banner/GIF */}
+      {/* Cabecera tipo cartel con banner/GIF congelado en reposo */}
       <div
-        className="relative h-24 w-full shrink-0 overflow-hidden rounded-t-2xl border-b border-white/5"
+        className="relative h-28 w-full shrink-0 overflow-hidden rounded-t-2xl border-b border-white/5 sm:h-32"
         style={{
           background: `radial-gradient(circle at 80% 10%, ${bannerColor}99 0%, ${bannerColor}40 50%, #0d111a 95%)`,
         }}
       >
         {showBanner && bannerSrc && (
-          <img
+          <FreezeGif
             key={bannerSrc}
             src={bannerSrc}
             alt={`Banner de ${displayName}`}
-            onError={() => setBannerBroken(true)}
+            active={isOpen && isCardHovered}
+            onError={handleBannerError}
             className="h-full w-full object-cover object-center"
           />
         )}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#0d111a] to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-[#0d111a] to-transparent" />
       </div>
 
-      {/* Fila de avatar superpuesta sin clip por scroll */}
-      <div className="relative z-20 px-3.5">
-        <div className="-mt-7 mb-3 flex items-end gap-2.5">
+      {/* Fila de avatar superpuesta */}
+      <div className="relative z-20 px-4 sm:px-5">
+        <div className="-mt-9 mb-3.5 flex items-end gap-3 sm:-mt-10 sm:gap-3.5">
           <div className="relative shrink-0">
-            <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#0d111a] bg-[#141926] text-sm font-bold text-rose-200 ring-1 ring-white/15">
+            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#0d111a] bg-[#141926] text-sm font-bold text-rose-200 ring-1 ring-white/15 sm:h-20 sm:w-20">
               {showAvatar && avatarSrc ? (
-                <img
+                <FreezeGif
                   key={avatarSrc}
                   src={avatarSrc}
                   alt={displayName}
-                  onError={() => setAvatarBroken(true)}
-                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                  active={isOpen && isCardHovered}
+                  onError={handleAvatarError}
+                  className="h-full w-full object-cover"
                 />
               ) : (
-                <User size={22} className="text-neutral-300" />
+                <User size={26} className="text-neutral-300 sm:h-7 sm:w-7" />
               )}
             </div>
-            <span
-              className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-[#0d111a] ring-2 transition-all duration-200 ${currentStatus.dotClass} ${currentStatus.ringClass}`}
-            />
           </div>
 
-          <button
-            type="button"
-            onClick={handleNavigateProfile}
-            className="group/status flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-[#141924]/95 px-2.5 py-2 text-left text-[11px] text-neutral-400 transition-all duration-200 hover:border-rose-400/40 hover:bg-[#192030] hover:text-neutral-100"
-          >
-            <Sparkles
-              size={12}
-              className="shrink-0 text-rose-300/80 transition-transform duration-200 group-hover/status:rotate-12"
-            />
-            <span className="truncate">
-              {user.customStatus || "+ Añadir estado personalizado..."}
-            </span>
-          </button>
+          <div className="min-w-0 flex-1 pb-1">
+            <p className="truncate text-sm font-semibold text-white sm:text-base">
+              {displayName}
+            </p>
+            <p className="truncate text-[11px] text-neutral-400">{user.email}</p>
+          </div>
         </div>
       </div>
 
-      {/* Cuerpo scrollable solo en identidad y acciones */}
-      <div className="max-h-[calc(100dvh-15rem)] overflow-y-auto px-3.5 pb-3.5">
-        {/* Identidad + rol */}
-        <div className="mb-2.5 flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/5 bg-[#121722] px-3 py-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">
-              {displayName}
-            </p>
-            <p className="truncate text-[10px] text-neutral-500">{user.email}</p>
-          </div>
-          <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
+      {/* Cuerpo de acciones */}
+      <div className="max-h-[calc(100dvh-16rem)] overflow-y-auto px-4 pb-4 sm:px-5">
+        <div className="mb-3 flex items-center justify-between rounded-xl border border-white/5 bg-[#121722] px-3 py-2">
+          <span className="text-[10px] uppercase tracking-wider text-neutral-500">
+            Rol de cuenta
+          </span>
+          <span className="rounded-md border border-white/10 bg-white/[0.07] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
             {user.role === "OWNER"
               ? "OWNER"
               : user.role === "ADMIN"
-              ? "ADMIN"
-              : "USER"}
+                ? "ADMIN"
+                : "USER"}
           </span>
         </div>
 
-        {/* Acciones estilo lista */}
         <div className="space-y-0.5 rounded-xl border border-white/5 bg-[#11151f] p-1">
           <button
             type="button"
             role="menuitem"
             onClick={handleNavigateProfile}
-            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-neutral-200 transition-all duration-150 hover:bg-white/[0.06] hover:text-white"
+            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-neutral-200 transition-all duration-150 hover:bg-white/[0.06] hover:text-white sm:text-[13px]"
           >
             <User
               size={15}
@@ -282,7 +351,7 @@ export default function UserProfileMenu({
             type="button"
             role="menuitem"
             onClick={handleNavigateSettings}
-            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-neutral-200 transition-all duration-150 hover:bg-white/[0.06] hover:text-white"
+            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-neutral-200 transition-all duration-150 hover:bg-white/[0.06] hover:text-white sm:text-[13px]"
           >
             <Settings
               size={15}
@@ -291,67 +360,6 @@ export default function UserProfileMenu({
             <span className="truncate">Configuración</span>
           </button>
 
-          <button
-            type="button"
-            role="menuitem"
-            aria-expanded={statusPickerOpen}
-            onClick={() => setStatusPickerOpen((prev) => !prev)}
-            className="group flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-neutral-200 transition-all duration-150 hover:bg-white/[0.06] hover:text-white"
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full transition-colors duration-200 ${currentStatus.dotClass}`}
-              />
-              <span className="truncate">{currentStatus.label}</span>
-            </span>
-            <ChevronRight
-              size={14}
-              className={`shrink-0 text-neutral-500 transition-transform duration-200 ${
-                statusPickerOpen ? "rotate-90 text-neutral-200" : ""
-              }`}
-            />
-          </button>
-
-          {/* Submenú de estados con transición suave */}
-          <div
-            className={`grid transition-all duration-200 ease-out ${
-              statusPickerOpen
-                ? "grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div className="mx-1 my-1 space-y-0.5 rounded-lg border border-white/10 bg-[#0b0e15] p-1">
-                {STATUS_ORDER.map((key) => {
-                  const item = STATUS_META[key];
-                  const active = status === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      onClick={() => handleSelectStatus(key)}
-                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors duration-150 ${
-                        active
-                          ? "bg-white/[0.08] font-medium text-white"
-                          : "text-neutral-300 hover:bg-white/[0.05] hover:text-white"
-                      }`}
-                    >
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${item.dotClass}`}
-                      />
-                      <span className="flex-1 truncate">{item.label}</span>
-                      {active && (
-                        <Check size={12} className="shrink-0 text-emerald-400" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
           <div className="my-1 border-t border-white/10" />
 
           <button
@@ -359,7 +367,7 @@ export default function UserProfileMenu({
             role="menuitem"
             disabled={signingOut}
             onClick={handleSignOut}
-            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-300 transition-all duration-150 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-rose-300 transition-all duration-150 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[13px]"
           >
             <LogOut
               size={15}

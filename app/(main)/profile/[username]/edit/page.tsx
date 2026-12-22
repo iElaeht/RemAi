@@ -1,7 +1,6 @@
-import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import ProfileSettingsClient from "@/components/profile/ProfileSettingsClient";
 
 interface EditProfilePageProps {
   params: Promise<{ username: string }>;
@@ -20,27 +19,20 @@ export default async function EditProfilePage({
 
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: {
-      id: true,
-      username: true,
-      email: true,
-      role: true,
-      isEmailVerified: true,
-      avatarUrl: true,
-      bannerUrl: true,
-      bannerColor: true,
-      bio: true,
-      createdAt: true,
-    },
+    select: { username: true },
   });
 
-  if (
-    !user ||
-    !user.username ||
-    user.username.toLowerCase() !== decodedUsername.toLowerCase()
-  ) {
-    redirect(`/profile/${encodeURIComponent(session.username ?? "")}/edit`);
+  const targetUsername = user?.username?.trim() || session.username?.trim();
+  if (!targetUsername) {
+    redirect("/settings/account");
   }
 
-  return <ProfileSettingsClient />;
+  if (
+    !user?.username ||
+    user.username.toLowerCase() !== decodedUsername.toLowerCase()
+  ) {
+    redirect(`/settings/profile/${encodeURIComponent(targetUsername)}/edit`);
+  }
+
+  redirect(`/settings/profile/${encodeURIComponent(user.username)}/edit`);
 }

@@ -19,13 +19,15 @@ import {
 import { FaGithub } from "react-icons/fa";
 import UserProfileMenu from "@/components/profile/UserProfileMenu";
 
-interface AuthUserWithAvatar {
+interface AuthUserWithMedia {
   id?: string;
   email: string;
   username: string | null;
   role: string;
   isEmailVerified: boolean;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  bannerColor?: string | null;
 }
 
 const MENU_WIDTH = 276;
@@ -33,7 +35,7 @@ const VIEWPORT_MARGIN = 16;
 const GITHUB_REPO_URL = "https://github.com/iElaeht/RemAi";
 const KOFI_URL = "https://ko-fi.com/elaehtdev";
 
-function isSafeAvatarUrl(url?: string | null): string | null {
+function isSafeMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
@@ -48,6 +50,113 @@ function isSafeAvatarUrl(url?: string | null): string | null {
   return null;
 }
 
+function isGifUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url, "http://localhost").pathname.toLowerCase();
+    return pathname.endsWith(".gif");
+  } catch {
+    return url.toLowerCase().includes(".gif");
+  }
+}
+
+interface NavbarFreezeGifProps {
+  src: string;
+  alt: string;
+  active: boolean;
+  className?: string;
+  onError?: () => void;
+}
+
+function NavbarFreezeGif({
+  src,
+  alt,
+  active,
+  className,
+  onError,
+}: NavbarFreezeGifProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [readySrc, setReadySrc] = useState<string | null>(null);
+  const animated = isGifUrl(src);
+  const frameReady = animated && readySrc === src;
+
+  useEffect(() => {
+    if (!animated) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let cancelled = false;
+
+    img.onload = () => {
+      if (cancelled) return;
+      const w = img.naturalWidth || 1;
+      const h = img.naturalHeight || 1;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      try {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        setReadySrc(src);
+      } catch {
+        setReadySrc(null);
+      }
+    };
+
+    img.onerror = () => {
+      if (!cancelled) {
+        setReadySrc(null);
+        onError?.();
+      }
+    };
+
+    img.src = src;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src, animated, onError]);
+
+  if (!animated) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        onError={onError}
+        className={`rounded-full object-cover ${className ?? ""}`}
+      />
+    );
+  }
+
+  const showAnimated = active || !frameReady;
+
+  return (
+    <div className={`relative overflow-hidden rounded-full ${className ?? ""}`}>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className={`block h-full w-full object-cover transition-none ${
+          showAnimated ? "opacity-0" : "opacity-100"
+        }`}
+      />
+      <img
+        src={src}
+        alt={alt}
+        onError={onError}
+        className={`absolute inset-0 block h-full w-full object-cover transition-none ${
+          showAnimated ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </div>
+  );
+}
+
 export default function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
@@ -56,7 +165,8 @@ export default function Navbar() {
   const [isMobileLibraryOpen, setIsMobileLibraryOpen] = useState(false);
   const [favoritesMobileMsg, setFavoritesMobileMsg] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [isAvatarHovered, setIsAvatarHovered] = useState(false);
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<{
     top: number;
     left: number;
@@ -71,17 +181,20 @@ export default function Navbar() {
   const favoritesTimeoutRef = useRef<number | null>(null);
 
   const { isAuthenticated, isLoading, user, signOut } = useAuth();
-  const typedUser = user as AuthUserWithAvatar | null;
+  const typedUser = user as AuthUserWithMedia | null;
   const isSignedIn = isAuthenticated;
   const isLoaded = !isLoading;
 
-  const customAvatarUrl = isSafeAvatarUrl(typedUser?.avatarUrl);
-  const showAvatarImage = Boolean(customAvatarUrl) && !avatarLoadFailed;
+  const customAvatarUrl = isSafeMediaUrl(typedUser?.avatarUrl);
+  const customBannerUrl = isSafeMediaUrl(typedUser?.bannerUrl);
+  const showAvatarImage =
+    Boolean(customAvatarUrl) && brokenAvatarSrc !== customAvatarUrl;
 
   const closeAllMenus = useCallback(() => {
     setIsMenuOpen(false);
     setIsLibraryOpen(false);
     setIsProfileMenuOpen(false);
+    setIsAvatarHovered(false);
   }, []);
 
   useEffect(() => {
@@ -134,11 +247,17 @@ export default function Navbar() {
   };
 
   const computeMenuPosition = useCallback((btn: HTMLElement | null) => {
-    const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - VIEWPORT_MARGIN * 2));
+    const width = Math.min(
+      MENU_WIDTH,
+      Math.max(220, window.innerWidth - VIEWPORT_MARGIN * 2),
+    );
     if (!btn) {
       return {
-        top: 72,
-        left: Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN),
+        top: 82,
+        left: Math.max(
+          VIEWPORT_MARGIN,
+          window.innerWidth - width - VIEWPORT_MARGIN,
+        ),
         width,
       };
     }
@@ -175,7 +294,9 @@ export default function Navbar() {
 
     const syncPosition = () => {
       const fallbackBtn =
-        window.innerWidth >= 768 ? profileBtnRef.current : mobileProfileBtnRef.current;
+        window.innerWidth >= 768
+          ? profileBtnRef.current
+          : mobileProfileBtnRef.current;
       const targetBtn = activeTriggerRef.current ?? fallbackBtn;
       setMenuPosition(computeMenuPosition(targetBtn));
     };
@@ -198,7 +319,7 @@ export default function Navbar() {
 
   const theme = isManhwa
     ? {
-        navBg: "bg-[#170a0d]/90",
+        navBg: "bg-[#170a0d]/95",
         border: "border-red-500/15",
         accentText: "text-red-400",
         hoverText: "hover:text-red-300",
@@ -206,40 +327,43 @@ export default function Navbar() {
         dropdownBg: "bg-[#190c10]/95",
       }
     : isManga
-    ? {
-        navBg: "bg-[#140b15]/90",
-        border: "border-pink-500/15",
-        accentText: "text-pink-400",
-        hoverText: "hover:text-pink-300",
-        activePill: "bg-pink-500/10 text-pink-200 ring-1 ring-pink-500/20",
-        dropdownBg: "bg-[#170d19]/95",
-      }
-    : isDiscover
-    ? {
-        navBg: "bg-[#100d1c]/90",
-        border: "border-violet-500/15",
-        accentText: "text-violet-400",
-        hoverText: "hover:text-violet-300",
-        activePill: "bg-violet-500/10 text-violet-200 ring-1 ring-violet-500/20",
-        dropdownBg: "bg-[#151126]/95",
-      }
-    : isSettings
-    ? {
-        navBg: "bg-[#0c101d]/90",
-        border: "border-white/10",
-        accentText: "text-sky-400",
-        hoverText: "hover:text-white",
-        activePill: "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
-        dropdownBg: "bg-[#0f1422]/95",
-      }
-    : {
-        navBg: "bg-[#0c101d]/90",
-        border: "border-white/10",
-        accentText: "text-sky-400",
-        hoverText: "hover:text-white",
-        activePill: "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
-        dropdownBg: "bg-[#0f1422]/95",
-      };
+      ? {
+          navBg: "bg-[#140b15]/95",
+          border: "border-pink-500/15",
+          accentText: "text-pink-400",
+          hoverText: "hover:text-pink-300",
+          activePill: "bg-pink-500/10 text-pink-200 ring-1 ring-pink-500/20",
+          dropdownBg: "bg-[#170d19]/95",
+        }
+      : isDiscover
+        ? {
+            navBg: "bg-[#100d1c]/95",
+            border: "border-violet-500/15",
+            accentText: "text-violet-400",
+            hoverText: "hover:text-violet-300",
+            activePill:
+              "bg-violet-500/10 text-violet-200 ring-1 ring-violet-500/20",
+            dropdownBg: "bg-[#151126]/95",
+          }
+        : isSettings
+          ? {
+              navBg: "bg-[#0c101d]/95",
+              border: "border-white/10",
+              accentText: "text-sky-400",
+              hoverText: "hover:text-white",
+              activePill:
+                "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
+              dropdownBg: "bg-[#0f1422]/95",
+            }
+          : {
+              navBg: "bg-[#0c101d]/95",
+              border: "border-white/10",
+              accentText: "text-sky-400",
+              hoverText: "hover:text-white",
+              activePill:
+                "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
+              dropdownBg: "bg-[#0f1422]/95",
+            };
 
   const LibraryIcon = isActive("/manhwas") ? Book : BookOpen;
 
@@ -261,28 +385,29 @@ export default function Navbar() {
   const renderProfileTrigger = (compact = false) => {
     if (showAvatarImage && customAvatarUrl) {
       return (
-        <img
+        <NavbarFreezeGif
           key={customAvatarUrl}
           src={customAvatarUrl}
           alt={typedUser?.username || "Avatar"}
-          onError={() => setAvatarLoadFailed(true)}
+          active={isAvatarHovered || isProfileMenuOpen}
+          onError={() => setBrokenAvatarSrc(customAvatarUrl)}
           className={`${
-            compact ? "h-6 w-6" : "h-7 w-7"
-          } shrink-0 rounded-full object-cover ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-105`}
+            compact ? "h-9 w-9" : "h-10 w-10"
+          } shrink-0 ring-1 ring-white/25`}
         />
       );
     }
 
     return (
       <User
-        size={compact ? 19 : 18}
-        className={`${theme.accentText} shrink-0 transition-transform duration-200 group-hover:scale-105`}
+        size={compact ? 20 : 19}
+        className={`${theme.accentText} shrink-0`}
       />
     );
   };
 
   const navItemClass = (active: boolean) =>
-    `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm leading-none transition-all duration-200 ${
+    `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm leading-none transition-colors duration-150 ${
       active
         ? theme.activePill
         : `text-neutral-400 hover:bg-white/[0.04] ${theme.hoverText}`
@@ -291,10 +416,10 @@ export default function Navbar() {
   return (
     <nav
       aria-label="Navegación principal"
-      style={{ "--app-navbar-h": "4rem" } as React.CSSProperties}
-      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-xl transition-colors duration-300`}
+      style={{ "--app-navbar-h": "4.5rem" } as React.CSSProperties}
+      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-md transition-colors duration-200`}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
+      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
         {/* Izquierda: Logo + Links */}
         <div className="flex min-w-0 items-center gap-5 lg:gap-7">
           <button
@@ -445,7 +570,7 @@ export default function Navbar() {
             rel="noopener noreferrer"
             aria-label="Repositorio en GitHub de RemAi"
             title="GitHub · RemAi"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all duration-200 hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-colors duration-150 hover:bg-white/[0.06] hover:text-white"
           >
             <FaGithub size={17} aria-hidden="true" />
           </a>
@@ -456,7 +581,7 @@ export default function Navbar() {
             rel="noopener noreferrer"
             aria-label="Apóyanos en Ko-fi"
             title="Apóyanos en Ko-fi"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all duration-200 hover:bg-pink-500/10 hover:text-pink-300"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-colors duration-150 hover:bg-pink-500/10 hover:text-pink-300"
           >
             <Heart size={17} aria-hidden="true" />
           </a>
@@ -468,10 +593,12 @@ export default function Navbar() {
               <button
                 ref={profileBtnRef}
                 type="button"
+                onMouseEnter={() => setIsAvatarHovered(true)}
+                onMouseLeave={() => setIsAvatarHovered(false)}
+                onFocus={() => setIsAvatarHovered(true)}
+                onBlur={() => setIsAvatarHovered(false)}
                 onClick={() => toggleProfileMenuFrom(profileBtnRef.current)}
-                className={`group inline-flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2 text-sm leading-none text-neutral-200 transition-all duration-200 hover:bg-white/[0.05] hover:text-white ${
-                  isProfileMenuOpen ? "bg-white/[0.06] text-white" : ""
-                }`}
+                className="group inline-flex h-11 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-2 text-sm leading-none text-neutral-200 hover:text-white"
                 aria-label="Abrir menú de perfil"
                 aria-expanded={isProfileMenuOpen}
               >
@@ -507,8 +634,12 @@ export default function Navbar() {
             <button
               ref={mobileProfileBtnRef}
               type="button"
+              onMouseEnter={() => setIsAvatarHovered(true)}
+              onMouseLeave={() => setIsAvatarHovered(false)}
+              onFocus={() => setIsAvatarHovered(true)}
+              onBlur={() => setIsAvatarHovered(false)}
               onClick={() => toggleProfileMenuFrom(mobileProfileBtnRef.current)}
-              className="group inline-flex h-9 cursor-pointer items-center justify-center rounded-lg p-1.5 text-neutral-200 transition-colors hover:bg-white/[0.05] hover:text-white"
+              className="group inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-1.5 text-sm leading-none text-neutral-200 hover:text-white"
               aria-label="Abrir menú de perfil"
               aria-expanded={isProfileMenuOpen}
             >
@@ -539,7 +670,9 @@ export default function Navbar() {
             href="/discover"
             onClick={closeAllMenus}
             className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
-              isActive("/discover") ? theme.activePill : "text-neutral-300 hover:bg-white/5"
+              isActive("/discover")
+                ? theme.activePill
+                : "text-neutral-300 hover:bg-white/5"
             }`}
           >
             <Compass size={17} />
@@ -608,8 +741,8 @@ export default function Navbar() {
                 !isSignedIn
                   ? "cursor-not-allowed text-neutral-600"
                   : isActive("/favorites")
-                  ? theme.activePill
-                  : "text-neutral-300 hover:bg-white/5"
+                    ? theme.activePill
+                    : "text-neutral-300 hover:bg-white/5"
               }`}
             >
               <Bookmark size={17} />
@@ -626,7 +759,9 @@ export default function Navbar() {
             href="/feedback"
             onClick={closeAllMenus}
             className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
-              isActive("/feedback") ? theme.activePill : "text-neutral-300 hover:bg-white/5"
+              isActive("/feedback")
+                ? theme.activePill
+                : "text-neutral-300 hover:bg-white/5"
             }`}
           >
             <MessageSquareCode size={17} />
@@ -700,6 +835,8 @@ export default function Navbar() {
             role: typedUser?.role ?? "USER",
             isEmailVerified: typedUser?.isEmailVerified ?? false,
             avatarUrl: customAvatarUrl,
+            bannerUrl: customBannerUrl,
+            bannerColor: typedUser?.bannerColor ?? null,
           }}
           onSignOut={signOut}
         />

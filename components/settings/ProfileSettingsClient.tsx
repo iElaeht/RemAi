@@ -16,10 +16,16 @@ import SettingsSidebar, { type SettingsSectionId } from "./SettingsSidebar";
 import AccountInfoSection, {
   type AccountUserData,
 } from "./AccountInfoSection";
+import ProfileSection, { type ProfileUserData } from "./ProfileSection";
 import EmailSection from "./EmailSection";
 import PasswordSection from "./PasswordSection";
 import { SessionsSection } from "./SessionsSection";
 import DangerZoneSection from "./DangerZoneSection";
+import {
+  UnsavedChangesProvider,
+  useUnsavedChanges,
+} from "@/components/settings/UnsavedChangesContext";
+import { UnsavedChangesBar } from "@/components/profile/UnsavedChangesBar";
 
 interface UserData {
   id: string;
@@ -28,6 +34,10 @@ interface UserData {
   role: string;
   isEmailVerified: boolean;
   createdAt?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  bannerColor?: string | null;
+  bio?: string | null;
 }
 
 interface SessionItem {
@@ -63,13 +73,25 @@ async function verifyPasswordForEmail(password: string): Promise<boolean> {
   return res.ok;
 }
 
-const SECTION_TO_PATH: Record<SettingsSectionId, string> = {
+const STATIC_SECTION_TO_PATH: Record<
+  Exclude<SettingsSectionId, "profile">,
+  string
+> = {
   account: "/settings/account",
   security: "/settings/email",
   password: "/settings/password",
   sessions: "/settings/sessions",
   danger: "/settings/danger",
 };
+
+function getSectionPath(section: SettingsSectionId, username?: string): string {
+  if (section === "profile") {
+    return username
+      ? `/settings/profile/${encodeURIComponent(username)}/edit`
+      : "/settings/account";
+  }
+  return STATIC_SECTION_TO_PATH[section];
+}
 
 function formatDate(date: string | Date) {
   const parsed = new Date(date);
@@ -81,11 +103,20 @@ function formatDate(date: string | Date) {
   });
 }
 
-export default function ProfileSettingsClient({
+function ProfileSettingsContent({
   initialSection = "account",
 }: ProfileSettingsClientProps) {
   const { signOut, isLoading: authLoading } = useAuth();
   const router = useRouter();
+  const {
+    hasUnsavedChanges,
+    isSaving: isSavingUnsaved,
+    shakeTick,
+    warningText,
+    triggerReset,
+    triggerSave,
+    triggerShake,
+  } = useUnsavedChanges();
 
   const [userData, setUserData] = React.useState<UserData | null>(null);
   const [sessions, setSessions] = React.useState<SessionItem[]>([]);
@@ -133,6 +164,10 @@ export default function ProfileSettingsClient({
             role: data.role,
             isEmailVerified: Boolean(data.isEmailVerified),
             createdAt: data.createdAt ?? null,
+            avatarUrl: data.avatarUrl ?? null,
+            bannerUrl: data.bannerUrl ?? null,
+            bannerColor: data.bannerColor ?? null,
+            bio: data.bio ?? null,
           }
         : null;
     }
@@ -201,10 +236,10 @@ export default function ProfileSettingsClient({
 
   React.useEffect(() => {
     if (!isSectionRestricted) return;
-    router.replace(SECTION_TO_PATH.account, { scroll: false });
+    router.replace(STATIC_SECTION_TO_PATH.account, { scroll: false });
   }, [isSectionRestricted, router]);
 
-  const showNotice = (msg: string) => {
+  const showNotice = React.useCallback((msg: string) => {
     setError(null);
     setStatusMessage(msg);
     if (noticeTimeoutRef.current !== null) {
@@ -214,10 +249,15 @@ export default function ProfileSettingsClient({
       setStatusMessage(null);
       noticeTimeoutRef.current = null;
     }, 4000);
-  };
+  }, []);
 
   const handleSelectSection = React.useCallback(
     (section: SettingsSectionId) => {
+      if (hasUnsavedChanges && section !== effectiveSection) {
+        triggerShake();
+        return;
+      }
+
       const isVerified = Boolean(userData?.isEmailVerified);
       const restricted = !isVerified && RESTRICTED_SECTIONS.has(section);
       const nextSection: SettingsSectionId = restricted ? "account" : section;
@@ -225,10 +265,45 @@ export default function ProfileSettingsClient({
       setError(restricted ? UNVERIFIED_SECTION_NOTICE : null);
       setStatusMessage(null);
       setActiveSection(nextSection);
-      router.replace(SECTION_TO_PATH[nextSection], { scroll: false });
+      router.replace(getSectionPath(nextSection, userData?.username), {
+        scroll: false,
+      });
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [router, userData?.isEmailVerified],
+    [
+      effectiveSection,
+      hasUnsavedChanges,
+      router,
+      triggerShake,
+      userData?.isEmailVerified,
+      userData?.username,
+    ],
+  );
+
+  const handleProfileUpdated = React.useCallback(
+    (patch: Partial<ProfileUserData>, message?: string) => {
+      setUserData((prev): UserData | null => {
+        if (!prev) return null;
+
+        const nextCreatedAt: string | null | undefined =
+          patch.createdAt === undefined
+            ? prev.createdAt
+            : patch.createdAt instanceof Date
+              ? patch.createdAt.toISOString()
+              : patch.createdAt;
+
+        return {
+          ...prev,
+          ...patch,
+          createdAt: nextCreatedAt,
+        };
+      });
+
+      if (message) {
+        showNotice(message);
+      }
+    },
+    [showNotice],
   );
 
   const refreshSessions = async () => {
@@ -465,7 +540,7 @@ export default function ProfileSettingsClient({
   }
 
   const otherSessions = sessions.filter((s) => !s.isCurrent);
-  const editProfileHref = `/profile/${encodeURIComponent(userData.username)}/edit`;
+  const editProfileHref = getSectionPath("profile", userData.username);
   const displayedError =
     error ?? (isSectionRestricted ? UNVERIFIED_SECTION_NOTICE : null);
 
@@ -475,6 +550,12 @@ export default function ProfileSettingsClient({
         <div className="flex h-12 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
           <Link
             href="/discover"
+            onClick={(e) => {
+              if (hasUnsavedChanges) {
+                e.preventDefault();
+                triggerShake();
+              }
+            }}
             className="group inline-flex shrink-0 items-center gap-2 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:text-amber-200 sm:text-sm"
           >
             <ArrowLeft
@@ -499,7 +580,6 @@ export default function ProfileSettingsClient({
         <div className="h-px w-full bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
       </nav>
 
-      {/* Layout de 2 tonos planos: sidebar en #0b1019 a la izquierda, área principal en #121a28 */}
       <div className="flex w-full flex-col lg:flex-row lg:items-stretch">
         <SettingsSidebar
           activeSection={effectiveSection}
@@ -536,6 +616,42 @@ export default function ProfileSettingsClient({
               />
             )}
 
+            {effectiveSection === "profile" && (
+              <ProfileSection
+                key={userData.id}
+                userData={{
+                  id: userData.id,
+                  username: userData.username,
+                  email: userData.email,
+                  avatarUrl: userData.avatarUrl ?? null,
+                  bannerUrl: userData.bannerUrl ?? null,
+                  bannerColor: userData.bannerColor ?? null,
+                  bio: userData.bio ?? null,
+                  createdAt: userData.createdAt ?? new Date(),
+                }}
+                onSaveProfile={async (payload) => {
+                  const res = await fetch("/api/auth/settings/profile", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify(payload),
+                  });
+                  if (!res.ok) return false;
+                  const data = await res.json().catch(() => null);
+                  if (data?.user) {
+                    handleProfileUpdated({
+                      avatarUrl: data.user.avatarUrl ?? payload.avatarUrl,
+                      bannerUrl: data.user.bannerUrl ?? payload.bannerUrl,
+                      bannerColor: data.user.bannerColor ?? payload.bannerColor,
+                      bio: data.user.bio ?? payload.bio,
+                    });
+                  }
+                  return true;
+                }}
+                onProfileUpdated={handleProfileUpdated}
+              />
+            )}
+
             {effectiveSection === "security" && (
               <EmailSection
                 userData={userData as AccountUserData}
@@ -568,32 +684,54 @@ export default function ProfileSettingsClient({
             )}
 
             {effectiveSection === "danger" && (
-  <DangerZoneSection
-    userData={{
-      username: userData.username,
-      email: userData.email,
-      isEmailVerified: userData.isEmailVerified,
-    }}
-    onConfirmAccountDeletion={async ({ currentPassword, confirmation }) => {
-      const res = await fetch("/api/auth/settings/delete-account", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ currentPassword, confirmation }),
-      });
-      const data = await res.json().catch(() => ({}));
-      return {
-        ok: res.ok,
-        message: data.message ?? data.error,
-      };
-    }}
-    onSignOut={signOut}
-    push={(url) => router.push(url)}
-  />
-)}
+              <DangerZoneSection
+                userData={{
+                  username: userData.username,
+                  email: userData.email,
+                  isEmailVerified: userData.isEmailVerified,
+                }}
+                onConfirmAccountDeletion={async ({
+                  currentPassword,
+                  confirmation,
+                }) => {
+                  const res = await fetch("/api/auth/settings/delete-account", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ currentPassword, confirmation }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  return {
+                    ok: res.ok,
+                    message: data.message ?? data.error,
+                  };
+                }}
+                onSignOut={signOut}
+                push={(url) => router.push(url)}
+              />
+            )}
           </div>
         </main>
       </div>
+
+      <UnsavedChangesBar
+        visible={hasUnsavedChanges}
+        isSaving={isSavingUnsaved}
+        shakeTick={shakeTick}
+        warningText={warningText}
+        onReset={triggerReset}
+        onSave={() => void triggerSave()}
+      />
     </div>
+  );
+}
+
+export default function ProfileSettingsClient(
+  props: ProfileSettingsClientProps,
+) {
+  return (
+    <UnsavedChangesProvider>
+      <ProfileSettingsContent {...props} />
+    </UnsavedChangesProvider>
   );
 }

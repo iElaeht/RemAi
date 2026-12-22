@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
     "192.168.18.39",
     "192.168.18.*",
   ],
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "10mb",
+    },
+  },
   images: {
     remotePatterns: [
       {

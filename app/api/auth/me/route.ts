@@ -11,7 +11,13 @@ export async function GET() {
 
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { createdAt: true },
+    select: {
+      createdAt: true,
+      avatarUrl: true,
+      bannerUrl: true,
+      bannerColor: true,
+      bio: true,
+    },
   });
 
   return NextResponse.json({
@@ -22,5 +28,9 @@ export async function GET() {
     role: session.role,
     isEmailVerified: session.isEmailVerified,
     createdAt: user?.createdAt ? user.createdAt.toISOString() : null,
+    avatarUrl: user?.avatarUrl ?? null,
+    bannerUrl: user?.bannerUrl ?? null,
+    bannerColor: user?.bannerColor ?? null,
+    bio: user?.bio ?? null,
   });
 }

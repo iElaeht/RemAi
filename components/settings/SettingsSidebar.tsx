@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import {
   UserCircle2,
   Mail,
@@ -20,6 +19,7 @@ import {
 
 export type SettingsSectionId =
   | "account"
+  | "profile"
   | "security"
   | "password"
   | "sessions"
@@ -39,6 +39,7 @@ type GroupKey = "account" | "security";
 
 const SECTION_LABELS: Record<SettingsSectionId, string> = {
   account: "Información de cuenta",
+  profile: "Editar perfil",
   security: "Correo",
   password: "Contraseña",
   sessions: "Gestionar dispositivos",
@@ -52,7 +53,6 @@ export default function SettingsSidebar({
   activeSection,
   onSelectSection,
   activeSessionsCount,
-  profileHref = "/profile",
   isEmailVerified = true,
   onSignOut,
   className = "",
@@ -335,8 +335,6 @@ export default function SettingsSidebar({
     );
   };
 
-  const profileLocked = !isEmailVerified;
-
   const signOutButton = onSignOut ? (
     <div
       style={staggerStyle(false, 9)}
@@ -384,42 +382,11 @@ export default function SettingsSidebar({
               onMobile,
               index: 4,
             })}
-            <div
-              style={staggerStyle(onMobile, 5)}
-              className={staggerClass(onMobile)}
-            >
-              {profileLocked ? (
-                <div
-                  aria-disabled="true"
-                  title={LOCKED_TITLE}
-                  className="flex cursor-not-allowed items-center justify-between rounded-xl py-2 pl-7 pr-3 text-sm text-slate-400 opacity-50 lg:py-2.5"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <UserCog size={15} className="shrink-0 text-slate-500" />
-                    <span className="truncate">Editar perfil</span>
-                  </span>
-                  <Lock size={13} className="shrink-0 text-slate-500" />
-                </div>
-              ) : (
-                <Link
-                  href={profileHref}
-                  onClick={() => onMobile && closeMobileDrawer()}
-                  className="group flex items-center justify-between rounded-xl py-2 pl-7 pr-3 text-sm text-slate-400 transition-colors hover:bg-white/[0.04] hover:text-slate-100 lg:py-2.5"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <UserCog
-                      size={15}
-                      className="shrink-0 text-slate-500 transition-colors group-hover:text-slate-300"
-                    />
-                    <span className="truncate">Editar perfil</span>
-                  </span>
-                  <ArrowUpRight
-                    size={14}
-                    className="shrink-0 text-slate-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-300"
-                  />
-                </Link>
-              )}
-            </div>
+            {renderItemButton("profile", "Editar perfil", UserCog, {
+              locked: !isEmailVerified,
+              onMobile,
+              index: 5,
+            })}
           </>,
           { onMobile, index: 1 },
         )}

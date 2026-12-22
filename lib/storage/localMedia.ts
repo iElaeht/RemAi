@@ -1,22 +1,37 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 
 const UPLOADS_ROOT = path.resolve(process.cwd(), "uploads");
 
-const ALLOWED_MIMES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
+export type MediaCategory = "avatar" | "banner" | "comments";
+
+const ALLOWED_MIMES = new Map<string, string>([
+  ["image/jpeg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/gif", ".gif"],
+  ["image/webp", ".webp"],
 ]);
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const SLOT_BASENAME: Record<MediaCategory, string> = {
+  avatar: "rem_image",
+  banner: "rem_banner",
+  comments: "rem_comment",
+};
 
-const SAFE_NAME_CHARS = /[^a-zA-Z0-9._-]/g;
+const MAX_BYTES_BY_CATEGORY: Record<MediaCategory, number> = {
+  avatar: 5 * 1024 * 1024,
+  banner: 10 * 1024 * 1024,
+  comments: 5 * 1024 * 1024,
+};
 
-function sanitizeFileName(name: string): string {
-  return name.replace(SAFE_NAME_CHARS, "_");
+const SAFE_SEGMENT_CHARS = /[^a-zA-Z0-9._-]/g;
+
+function sanitizeSegment(value: string): string {
+  const cleaned = value.replace(SAFE_SEGMENT_CHARS, "_");
+  if (!cleaned || cleaned === "." || cleaned === "..") {
+    throw new Error("Identificador de ruta inválido");
+  }
+  return cleaned;
 }
 
 function ensureDir(dir: string): void {
@@ -25,90 +40,124 @@ function ensureDir(dir: string): void {
   }
 }
 
-/**
- * Ruta base para un usuario: uploads/users/<userId>/
- */
 function userRoot(userId: string): string {
-  return path.join(UPLOADS_ROOT, "users", sanitizeFileName(userId));
+  return path.join(UPLOADS_ROOT, "users", sanitizeSegment(userId));
 }
 
-/**
- * Ruta de una categoría de medios dentro del usuario.
- * category: "avatar" | "banner" | "comments"
- */
-function categoryDir(userId: string, category: "avatar" | "banner" | "comments"): string {
+function categoryDir(userId: string, category: MediaCategory): string {
   return path.join(userRoot(userId), category);
 }
 
-/**
- * Valida un archivo antes de guardarlo.
- */
-export function validateMediaFile(file: { mimeType: string; size: number; name: string }): void {
-  if (!ALLOWED_MIMES.has(file.mimeType)) {
+function resolveInsideDir(baseDir: string, fileName: string): string {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, fileName);
+  if (
+    !resolvedTarget.startsWith(`${resolvedBase}${path.sep}`) &&
+    resolvedTarget !== resolvedBase
+  ) {
+    throw new Error("Ruta fuera del directorio permitido");
+  }
+  return resolvedTarget;
+}
+
+async function clearSlotFiles(dir: string, slotName: string): Promise<void> {
+  if (!fs.existsSync(dir)) return;
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  await Promise.all(
+    entries.map(async (entry) => {
+      if (!entry.isFile()) return;
+      const parsed = path.parse(entry.name);
+      if (parsed.name === slotName || entry.name.startsWith(`${slotName}.`)) {
+        const target = resolveInsideDir(dir, entry.name);
+        await fs.promises.unlink(target).catch(() => {});
+      }
+    }),
+  );
+}
+
+export function validateMediaFile(
+  file: { mimeType: string; size: number; name: string },
+  category: MediaCategory = "comments",
+): void {
+  const normalizedMime = (file.mimeType || "").toLowerCase().trim();
+  if (!ALLOWED_MIMES.has(normalizedMime)) {
     throw new Error(`MIME type no permitido: ${file.mimeType}`);
   }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    throw new Error(`Archivo demasiado grande: ${file.size} bytes (máx ${MAX_FILE_SIZE_BYTES})`);
+
+  const maxBytes = MAX_BYTES_BY_CATEGORY[category];
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > maxBytes) {
+    throw new Error(
+      `Archivo demasiado grande: ${file.size} bytes (máx ${maxBytes})`,
+    );
   }
+
   if (!file.name || file.name.length > 255) {
     throw new Error("Nombre de archivo inválido");
   }
 }
 
-/**
- * Guarda un archivo bajo uploads/users/<userId>/<category>/.
- * Retorna la ruta relativa (desde uploads/) y la ruta absoluta.
- */
 export async function saveMediaFile(
   userId: string,
-  category: "avatar" | "banner" | "comments",
-  file: { mimeType: string; size: number; name: string; buffer: Buffer | Uint8Array },
+  category: MediaCategory,
+  file: {
+    mimeType: string;
+    size: number;
+    name: string;
+    buffer: Buffer | Uint8Array;
+  },
 ): Promise<{ relativePath: string; absolutePath: string; urlPath: string }> {
-  validateMediaFile(file);
+  const safeUser = sanitizeSegment(userId);
+  const buffer = Buffer.from(file.buffer);
+  const effectiveSize = file.size > 0 ? file.size : buffer.length;
 
-  const dir = categoryDir(userId, category);
+  validateMediaFile(
+    { mimeType: file.mimeType, size: effectiveSize, name: file.name },
+    category,
+  );
+
+  const dir = categoryDir(safeUser, category);
   ensureDir(dir);
 
-  const ext = path.extname(sanitizeFileName(file.name)) || "";
-  const baseName = sanitizeFileName(path.basename(file.name, ext));
-  const fileName = `${baseName}_${crypto.randomUUID()}${ext}`;
-  const absolutePath = path.join(dir, fileName);
+  const normalizedMime = (file.mimeType || "").toLowerCase().trim();
+  const ext = ALLOWED_MIMES.get(normalizedMime) ?? ".png";
+  const slotName = SLOT_BASENAME[category];
+  const fileName = `${slotName}${ext}`;
+  const absolutePath = resolveInsideDir(dir, fileName);
 
-  await fs.promises.writeFile(absolutePath, Buffer.from(file.buffer));
+  await clearSlotFiles(dir, slotName);
+  await fs.promises.writeFile(absolutePath, buffer);
 
-  const relativePath = path.relative(UPLOADS_ROOT, absolutePath).split(path.sep).join("/");
-  const urlPath = `/uploads/users/${sanitizeFileName(userId)}/${category}/${fileName}`;
+  const relativePath = `users/${safeUser}/${category}/${fileName}`;
+  const urlPath = `/api/media/${relativePath}`;
 
   return { relativePath, absolutePath, urlPath };
 }
 
-/**
- * Elimina un archivo si existe. No lanza error si ya no está.
- */
 export async function deleteMediaFile(absolutePath: string): Promise<void> {
+  const resolvedRoot = path.resolve(UPLOADS_ROOT);
+  const resolvedTarget = path.resolve(absolutePath);
+
+  if (!resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
+    throw new Error("Ruta de eliminación fuera de uploads");
+  }
+
   try {
-    await fs.promises.unlink(absolutePath);
+    await fs.promises.unlink(resolvedTarget);
   } catch (err: unknown) {
     const e = err as NodeJS.ErrnoException;
     if (e?.code !== "ENOENT") throw e;
   }
 }
 
-/**
- * Lista archivos de una categoría de usuario.
- */
 export async function listUserMedia(
   userId: string,
-  category: "avatar" | "banner" | "comments",
+  category: MediaCategory,
 ): Promise<string[]> {
   const dir = categoryDir(userId, category);
   if (!fs.existsSync(dir)) return [];
   return fs.promises.readdir(dir);
 }
 
-/**
- * Ruta absoluta de uploads/
- */
 export function uploadsRoot(): string {
   return UPLOADS_ROOT;
 }

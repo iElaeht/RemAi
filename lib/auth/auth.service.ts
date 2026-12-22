@@ -749,7 +749,9 @@ export async function createAuthSession({
 }) {
   const { token, tokenHash } = generateSessionToken();
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(
+    now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
+  );
 
   const [createdSession] = await prisma.$transaction([
     prisma.session.create({
@@ -934,6 +936,63 @@ export async function updateUsername({
   });
 
   return { username: newUsername };
+}
+
+export async function updateProfile({
+  userId,
+  bio,
+  bannerColor,
+  avatarUrl,
+  bannerUrl,
+}: {
+  userId: string;
+  bio?: string | null;
+  bannerColor?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...(bio !== undefined ? { bio } : {}),
+      ...(bannerColor !== undefined ? { bannerColor } : {}),
+      ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+      ...(bannerUrl !== undefined ? { bannerUrl } : {}),
+    },
+    select: {
+      id: true,
+      bio: true,
+      bannerColor: true,
+      avatarUrl: true,
+      bannerUrl: true,
+    },
+  });
+
+  await prisma.activityLog.create({
+    data: {
+      userId,
+      action: "profile_updated",
+      metadata: {
+        updatedFields: [
+          bio !== undefined ? "bio" : null,
+          bannerColor !== undefined ? "bannerColor" : null,
+          avatarUrl !== undefined ? "avatarUrl" : null,
+          bannerUrl !== undefined ? "bannerUrl" : null,
+        ].filter(Boolean),
+      } satisfies Prisma.InputJsonValue,
+    },
+  });
+
+  return updated;
 }
 
 export async function requestEmailChangeToken({

@@ -1,98 +1,146 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  username: string | null;
+  role: string;
+  isEmailVerified: boolean;
+  createdAt?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  bannerColor?: string | null;
+  bio?: string | null;
+}
 
 interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
-  user: {
-    id: string;
-    email: string;
-    username: string | null;
-    role: string;
-    isEmailVerified: boolean;
-  } | null;
+  user: AuthUser | null;
   signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  updateUser: (patch: Partial<AuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthContextType>({
-    isAuthenticated: false,
-    isLoading: true,
-    user: null,
-    signOut: async () => {},
+async function fetchAuthUser(signal?: AbortSignal): Promise<{
+  authenticated: boolean;
+  user: AuthUser | null;
+}> {
+  const res = await fetch("/api/auth/me", {
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    signal,
   });
+
+  if (!res.ok) {
+    return { authenticated: false, user: null };
+  }
+
+  const data = await res.json();
+  if (!data.authenticated) {
+    return { authenticated: false, user: null };
+  }
+
+  return {
+    authenticated: true,
+    user: {
+      id: data.id,
+      email: data.email,
+      username: data.username,
+      role: data.role,
+      isEmailVerified: Boolean(data.isEmailVerified),
+      createdAt: data.createdAt ?? null,
+      avatarUrl: data.avatarUrl ?? null,
+      bannerUrl: data.bannerUrl ?? null,
+      bannerColor: data.bannerColor ?? null,
+      bio: data.bio ?? null,
+    },
+  };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
 
-    const loadSession = async () => {
-      try {
-        const res = await fetch("/api/auth/me", {
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          setState({
-            isAuthenticated: data.authenticated,
-            isLoading: false,
-            user: data.authenticated
-              ? {
-                  id: data.id,
-                  email: data.email,
-                  username: data.username,
-                  role: data.role,
-                  isEmailVerified: data.isEmailVerified,
-                }
-              : null,
-            signOut: async () => {
-              await fetch("/api/auth/logout", {
-                method: "POST",
-                credentials: "include",
-              });
-              setState((prev) => ({
-                ...prev,
-                isAuthenticated: false,
-                user: null,
-              }));
-              window.location.href = "/login";
-            },
-          });
-        } else {
-          setState((prev) => ({
-            ...prev,
-            isAuthenticated: false,
-            isLoading: false,
-            user: null,
-            signOut: async () => {
-              window.location.href = "/login";
-            },
-          }));
-        }
-      } catch (err) {
+    fetchAuthUser(controller.signal)
+      .then((result) => {
+        if (!active) return;
+        setIsAuthenticated(result.authenticated);
+        setUser(result.user);
+      })
+      .catch((err) => {
+        if (!active) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setState((prev) => ({
-          ...prev,
-          isAuthenticated: false,
-          isLoading: false,
-          user: null,
-        }));
-      }
-    };
-
-    loadSession();
+        setIsAuthenticated(false);
+        setUser(null);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
     return () => {
+      active = false;
       controller.abort();
     };
   }, []);
 
-  return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
+  const signOut = useCallback(async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } finally {
+      setIsAuthenticated(false);
+      setUser(null);
+      window.location.href = "/login";
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const result = await fetchAuthUser();
+      setIsAuthenticated(result.authenticated);
+      setUser(result.user);
+    } catch {
+      // Mantiene el estado actual si falla el refresco manual
+    }
+  }, []);
+
+  const updateUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        isAuthenticated,
+        isLoading,
+        user,
+        signOut,
+        refreshUser,
+        updateUser,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
