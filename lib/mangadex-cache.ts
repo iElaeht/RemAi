@@ -151,6 +151,8 @@ export async function mangadexFetch<T = Json>(
  */
 export function mangaCoverUrl(mangaId: string, fileName?: string | null): string {
   if (!fileName) return "";
-  const target = `https://uploads.mangadex.org/covers/${mangaId}/${fileName}.256.jpg`;
+  // fileName ya incluye su extensión original (p.ej. .png, .jpg). Forzar
+  // .256.jpg provoca 404 en uploads.mangadex.org; usamos la URL original.
+  const target = `https://uploads.mangadex.org/covers/${mangaId}/${fileName}`;
   return `/api/proxy/pages?url=${encodeURIComponent(target)}`;
 }

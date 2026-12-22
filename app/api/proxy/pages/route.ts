@@ -13,14 +13,20 @@ export async function GET(request: NextRequest) {
 
     const response = await fetch(targetUrl, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Referer': 'https://mangadex.org/',
-        'Origin': 'https://mangadex.org/',
+        // UA sencillo y legítimo: MangaDex bloquea (302) peticiones con
+        // Referer/Origin de navegador. No se envían esas cabeceras.
+        'User-Agent': 'Rem-AI-App/1.0',
+        'Accept': 'image/avif,image/webp,image/png,image/jpeg,*/*',
       },
     });
 
     if (!response.ok) {
-      return new NextResponse(`Failed to fetch from source: ${response.statusText}`, { status: response.status });
+      // Nunca cacheamos respuestas fallidas (403/404/5xx) para evitar
+      // envenenar la caché del proxy y del navegador.
+      return new NextResponse(`Failed to fetch from source: ${response.statusText}`, {
+        status: response.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     const contentType = response.headers.get('Content-Type') || 'image/jpeg';
