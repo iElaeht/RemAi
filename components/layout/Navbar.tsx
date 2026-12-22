@@ -30,7 +30,7 @@ interface AuthUserWithMedia {
   bannerColor?: string | null;
 }
 
-const MENU_WIDTH = 276;
+const MENU_WIDTH = 356;
 const VIEWPORT_MARGIN = 16;
 const GITHUB_REPO_URL = "https://github.com/iElaeht/RemAi";
 const KOFI_URL = "https://ko-fi.com/elaehtdev";
@@ -189,6 +189,12 @@ export default function Navbar() {
   const customBannerUrl = isSafeMediaUrl(typedUser?.bannerUrl);
   const showAvatarImage =
     Boolean(customAvatarUrl) && brokenAvatarSrc !== customAvatarUrl;
+
+  const handleNavbarAvatarError = useCallback(() => {
+    if (customAvatarUrl) {
+      setBrokenAvatarSrc(customAvatarUrl);
+    }
+  }, [customAvatarUrl]);
 
   const closeAllMenus = useCallback(() => {
     setIsMenuOpen(false);
@@ -390,7 +396,7 @@ export default function Navbar() {
           src={customAvatarUrl}
           alt={typedUser?.username || "Avatar"}
           active={isAvatarHovered || isProfileMenuOpen}
-          onError={() => setBrokenAvatarSrc(customAvatarUrl)}
+          onError={handleNavbarAvatarError}
           className={`${
             compact ? "h-9 w-9" : "h-10 w-10"
           } shrink-0 ring-1 ring-white/25`}
@@ -824,8 +830,6 @@ export default function Navbar() {
               ? {
                   top: `${menuPosition.top}px`,
                   left: `${menuPosition.left}px`,
-                  right: "auto",
-                  width: `${menuPosition.width}px`,
                 }
               : undefined
           }
