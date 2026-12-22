@@ -32,7 +32,7 @@ const EYE_CLOSED = (
 );
 
 const DOMAINS = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com"];
-const PLACEHOLDERS = ["correo@dominio.com", "Usuario"];
+const PLACEHOLDERS = ["correo@dominio.com", "username"];
 
 export default function LoginPage() {
   const [emailOrUsername, setEmailOrUsername] = useState("");
@@ -75,13 +75,20 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (isLocked && lockCountdown > 0) {
-      const timer = setInterval(() => {
-        setLockCountdown((c) => (c > 0 ? c - 1 : 0));
-      }, 1000);
-      return () => clearInterval(timer);
-    }
-    return undefined;
+    if (!isLocked || lockCountdown <= 0) return undefined;
+
+    const timer = setInterval(() => {
+      setLockCountdown((prev) => {
+        if (prev <= 1) {
+          setIsLocked(false);
+          setError("");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
   }, [isLocked, lockCountdown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -91,13 +98,26 @@ export default function LoginPage() {
 
     if (isLocked) return;
 
+    const identifier = emailOrUsername.trim();
+    if (!identifier) {
+      showFeedback("error", "Ingresa tu correo o nombre de usuario.");
+      return;
+    }
+
+    const normalizedIdentifier = identifier.includes("@")
+      ? identifier.toLowerCase()
+      : identifier;
+
     setLoading(true);
 
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emailOrUsername, password }),
+        body: JSON.stringify({
+          emailOrUsername: normalizedIdentifier,
+          password,
+        }),
       });
 
       const data = await res.json();
@@ -119,7 +139,6 @@ export default function LoginPage() {
 
       showFeedback("success", "Sesión iniciada correctamente");
 
-      // Redirigir a /discover por defecto, o a callbackUrl si es una ruta interna válida
       const callbackUrl = new URLSearchParams(window.location.search).get("callbackUrl");
       const isInternal = callbackUrl?.startsWith("/") && !callbackUrl.startsWith("//");
       window.location.href = (isInternal ? callbackUrl : "/discover") || "/discover";
@@ -142,7 +161,7 @@ export default function LoginPage() {
       <div className="space-y-1 text-center">
         <h1 className="text-2xl font-bold tracking-tight text-white">Iniciar Sesión</h1>
         <p className="text-xs text-neutral-400">
-          Accede a tu biblioteca en RemAi desde este dispositivo.
+          Accede a tu biblioteca en MangasRem con tu correo o usuario.
         </p>
       </div>
 
@@ -156,7 +175,13 @@ export default function LoginPage() {
       )}
 
       {fieldFeedback && (
-        <div className="rounded-xl border border-rose-400/50 bg-rose-500/10 px-3.5 py-2.5 text-rose-200 text-sm">
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 text-sm ${
+            fieldFeedback.type === "success"
+              ? "border-emerald-400/50 bg-emerald-500/10 text-emerald-200"
+              : "border-rose-400/50 bg-rose-500/10 text-rose-200"
+          }`}
+        >
           {fieldFeedback.message}
         </div>
       )}
@@ -169,11 +194,16 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <label
+            htmlFor="login-identifier"
+            className="block text-xs font-medium text-neutral-300 mb-1.5"
+          >
             Correo o nombre de usuario
           </label>
           <input
+            id="login-identifier"
             type="text"
+            autoComplete="username"
             required
             className="w-full rounded-xl border border-white/10 bg-[#07090f]/80 px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors focus:border-rose-400"
             placeholder={PLACEHOLDERS[placeholderIndex]}
@@ -204,7 +234,12 @@ export default function LoginPage() {
 
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-medium text-neutral-300">Contraseña</label>
+            <label
+              htmlFor="login-password"
+              className="block text-xs font-medium text-neutral-300"
+            >
+              Contraseña
+            </label>
             <Link
               href="/forgot-password"
               className="text-xs text-rose-400 hover:text-rose-300 transition-colors"
@@ -215,7 +250,9 @@ export default function LoginPage() {
 
           <div className="relative">
             <input
+              id="login-password"
               type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
               required
               className="w-full rounded-xl border border-white/10 bg-[#07090f]/80 pl-3.5 pr-11 py-2.5 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors focus:border-rose-400"
               placeholder="••••••••"

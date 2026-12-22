@@ -5,13 +5,25 @@ import { generateOtpCode, hashOtpCode } from "@/lib/auth/crypto";
 import { sendPasswordResetCodeEmail } from "@/lib/mailer";
 
 const resendSchema = z.object({
-  email: z.string().email("Correo inválido").optional(),
-  username: z.string().min(1).optional(),
+  email: z.string().trim().optional(),
+  username: z.string().trim().optional(),
 });
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeIdentifier(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+    }
+
     const parsed = resendSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -20,7 +32,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, username } = parsed.data;
+    const email = normalizeIdentifier(parsed.data.email)?.toLowerCase();
+    const username = normalizeIdentifier(parsed.data.username);
 
     if (!email && !username) {
       return NextResponse.json(
@@ -29,12 +42,15 @@ export async function POST(req: Request) {
       );
     }
 
-    let user;
-    if (email) {
-      user = await prisma.user.findUnique({ where: { email } });
-    } else {
-      user = await prisma.user.findUnique({ where: { username } });
+    if (email && !EMAIL_REGEX.test(email)) {
+      return NextResponse.json({ error: "Correo inválido" }, { status: 400 });
     }
+
+    const user = await prisma.user.findFirst({
+      where: email
+        ? { email: { equals: email, mode: "insensitive" } }
+        : { username: { equals: username, mode: "insensitive" } },
+    });
 
     if (!user) {
       return NextResponse.json({
@@ -47,24 +63,25 @@ export async function POST(req: Request) {
     const codeHash = hashOtpCode(code);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    await prisma.verificationCode.updateMany({
-      where: {
-        userId: user.id,
-        purpose: "PASSWORD_RESET",
-        consumedAt: null,
-      },
-      data: { consumedAt: new Date() },
-    });
-
-    await prisma.verificationCode.create({
-      data: {
-        userId: user.id,
-        purpose: "PASSWORD_RESET",
-        codeHash,
-        attempts: 0,
-        expiresAt,
-      },
-    });
+    await prisma.$transaction([
+      prisma.verificationCode.updateMany({
+        where: {
+          userId: user.id,
+          purpose: "PASSWORD_RESET",
+          consumedAt: null,
+        },
+        data: { consumedAt: new Date() },
+      }),
+      prisma.verificationCode.create({
+        data: {
+          userId: user.id,
+          purpose: "PASSWORD_RESET",
+          codeHash,
+          attempts: 0,
+          expiresAt,
+        },
+      }),
+    ]);
 
     if (process.env.NODE_ENV === "development" || process.env.LOCAL_AUTH_DEBUG === "true") {
       console.log("=== CÓDIGO DE RESTABLECIMIENTO (REENVÍO) ===");
@@ -72,12 +89,12 @@ export async function POST(req: Request) {
       console.log(`Código: ${code}`);
       console.log(`Expira: ${expiresAt.toISOString()}`);
       console.log("==================================");
-    } else {
-      try {
-        await sendPasswordResetCodeEmail(user.email, code);
-      } catch (mailErr) {
-        console.error("Error sending resend email:", mailErr);
-      }
+    }
+
+    try {
+      await sendPasswordResetCodeEmail(user.email, code);
+    } catch (mailErr) {
+      console.error("Error sending resend email:", mailErr);
     }
 
     return NextResponse.json({

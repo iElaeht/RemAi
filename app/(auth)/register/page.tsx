@@ -256,12 +256,16 @@ export default function RegisterPage() {
     const base = atIndex >= 0 ? email.slice(0, atIndex) : email;
     setEmail(`${base}@${domain}`);
     setFieldErrors((prev) => ({ ...prev, email: undefined }));
+    if (showPendingConflict) setShowPendingConflict(false);
+    if (pendingResolution) setPendingResolution(undefined);
   };
 
   const applyTypoSuggestion = () => {
     if (!typoSuggestion) return;
     setEmail(typoSuggestion);
     setFieldErrors((prev) => ({ ...prev, email: undefined }));
+    if (showPendingConflict) setShowPendingConflict(false);
+    if (pendingResolution) setPendingResolution(undefined);
   };
 
   const submitRegister = async (
@@ -270,12 +274,15 @@ export default function RegisterPage() {
     setError("");
     setShowPendingConflict(false);
 
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim();
+
     const nextErrors: typeof fieldErrors = {};
-    if (!USERNAME_REGEX.test(username.trim())) {
+    if (!USERNAME_REGEX.test(normalizedUsername)) {
       nextErrors.username =
         "Usuario no válido (3 a 24 caracteres: letras, números, punto, guion o guion bajo)";
     }
-    if (!EMAIL_REGEX.test(email.trim())) {
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
       nextErrors.email = "Correo no válido, vuelve a intentarlo";
     }
     if (!allChecksMet) {
@@ -294,8 +301,8 @@ export default function RegisterPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
-          username: username.trim(),
+          email: normalizedEmail,
+          username: normalizedUsername,
           password,
           ...(resolution ? { pendingResolution: resolution } : {}),
         }),
@@ -407,11 +414,16 @@ export default function RegisterPage() {
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <label
+            htmlFor="register-username"
+            className="block text-xs font-medium text-neutral-300 mb-1.5"
+          >
             Nombre de usuario
           </label>
           <input
+            id="register-username"
             type="text"
+            autoComplete="username"
             required
             maxLength={24}
             className={inputClass(Boolean(fieldErrors.username))}
@@ -422,6 +434,8 @@ export default function RegisterPage() {
               if (fieldErrors.username) {
                 setFieldErrors((prev) => ({ ...prev, username: undefined }));
               }
+              if (showPendingConflict) setShowPendingConflict(false);
+              if (pendingResolution) setPendingResolution(undefined);
             }}
           />
           {fieldErrors.username && (
@@ -430,20 +444,27 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <label
+            htmlFor="register-email"
+            className="block text-xs font-medium text-neutral-300 mb-1.5"
+          >
             Correo electrónico
           </label>
           <input
+            id="register-email"
             type="email"
+            autoComplete="email"
             required
             className={inputClass(Boolean(fieldErrors.email))}
-            placeholder="tucorreo@ejemplo.com"
+            placeholder="correo@dominio.com"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               if (fieldErrors.email) {
                 setFieldErrors((prev) => ({ ...prev, email: undefined }));
               }
+              if (showPendingConflict) setShowPendingConflict(false);
+              if (pendingResolution) setPendingResolution(undefined);
             }}
           />
 
@@ -488,12 +509,17 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <label
+            htmlFor="register-password"
+            className="block text-xs font-medium text-neutral-300 mb-1.5"
+          >
             Contraseña
           </label>
           <div className="relative">
             <input
+              id="register-password"
               type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
               required
               className={inputClass(Boolean(fieldErrors.password), "pr-10")}
               placeholder="••••••••"
@@ -560,12 +586,17 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <label
+            htmlFor="register-confirm-password"
+            className="block text-xs font-medium text-neutral-300 mb-1.5"
+          >
             Confirmar contraseña
           </label>
           <div className="relative">
             <input
+              id="register-confirm-password"
               type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
               required
               className={inputClass(Boolean(fieldErrors.confirmPassword), "pr-10")}
               placeholder="••••••••"
@@ -629,8 +660,8 @@ export default function RegisterPage() {
 
       {step === "otp" && (
         <TokenModal
-          key={`${email}-${otpLockedUntil ?? ""}`}
-          email={email.trim()}
+          key={`${email.trim().toLowerCase()}-${otpLockedUntil ?? ""}`}
+          email={email.trim().toLowerCase()}
           initialLockedUntil={otpLockedUntil}
           onSuccess={() => {
             setStep("done");

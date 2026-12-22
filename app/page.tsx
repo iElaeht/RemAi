@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Smartphone,
+  Bookmark,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import Footer from "@/components/layout/Footer";
@@ -22,6 +23,7 @@ interface ShowcaseTitle {
   tag: string;
   summary: string;
   coverUrl: string;
+  href: string;
 }
 
 const FALLBACK_MANGAS: ShowcaseTitle[] = [
@@ -31,6 +33,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Seinen · Dark Fantasy",
     summary: "Tinta densa, duelos implacables y una travesía marcada por el destino.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/157897l.jpg",
+    href: "/mangas",
   },
   {
     id: "vagabond-ref",
@@ -38,6 +41,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Seinen · Histórico",
     summary: "El camino de Musashi entre el pincel, la espada y el silencio.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/259070l.jpg",
+    href: "/mangas",
   },
   {
     id: "monster-ref",
@@ -45,6 +49,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Thriller · Psicológico",
     summary: "Un cirujano persigue la sombra moral de una decisión pasada.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/258224l.jpg",
+    href: "/mangas",
   },
   {
     id: "vinland-saga-ref",
@@ -52,6 +57,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Aventura · Drama",
     summary: "De las costas heladas a la búsqueda de una tierra sin cadenas.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/2/188925l.jpg",
+    href: "/mangas",
   },
 ];
 
@@ -62,6 +68,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Acción · Fantasía",
     summary: "Un cazador de rango más bajo despierta un sistema sin límites.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/222295l.jpg",
+    href: "/manhwas",
   },
   {
     id: "omniscient-reader-ref",
@@ -69,6 +76,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Fantasía · Drama",
     summary: "El único lector que conoce el final de una novela convertida en mundo.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/246148l.jpg",
+    href: "/manhwas",
   },
   {
     id: "tower-of-god-ref",
@@ -76,6 +84,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Aventura · Misterio",
     summary: "Ascender cada piso exige alianzas frágiles y pruebas mortales.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/195515l.jpg",
+    href: "/manhwas",
   },
   {
     id: "tbate-ref",
@@ -83,6 +92,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Isekai · Acción",
     summary: "Una segunda vida con memoria intacta en un continente mágico.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/2/253057l.jpg",
+    href: "/manhwas",
   },
 ];
 
@@ -108,11 +118,11 @@ const PILLARS = [
 ];
 
 const REVEAL_VARIANTS = {
-  hidden: { opacity: 0, y: 24 },
+  hidden: { opacity: 0, y: 20 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const },
+    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const },
   },
 };
 
@@ -167,6 +177,8 @@ async function fetchAniListByFormat(
     const items = json.data?.Page?.media;
     if (!Array.isArray(items) || items.length === 0) return fallback;
 
+    const baseHref = format === "MANGA" ? "/mangas" : "/manhwas";
+
     return items.map((media, index) => {
       const title =
         media.title?.english ||
@@ -183,8 +195,8 @@ async function fetchAniListByFormat(
         .replace(/\s+/g, " ")
         .trim();
       const summary =
-        cleanDesc.length > 115
-          ? `${cleanDesc.slice(0, 112).trim()}...`
+        cleanDesc.length > 110
+          ? `${cleanDesc.slice(0, 107).trim()}...`
           : cleanDesc || fallback[index]?.summary || "";
       const coverUrl =
         media.coverImage?.extraLarge ||
@@ -198,6 +210,7 @@ async function fetchAniListByFormat(
         tag,
         summary,
         coverUrl,
+        href: baseHref,
       };
     });
   } catch {
@@ -229,15 +242,15 @@ function ShowcaseGrid({
       whileInView="visible"
       viewport={{ once: true, amount: "some" }}
       variants={REVEAL_VARIANTS}
-      className="mx-auto max-w-7xl px-4 py-14 sm:px-8 md:px-14 md:py-20 lg:px-20"
+      className="mx-auto max-w-7xl px-4 py-10 sm:px-8 sm:py-16 md:px-14 lg:px-20 lg:py-20"
     >
-      <div className="mb-8 flex flex-col justify-between gap-3 border-b border-white/10 pb-5 sm:mb-10 sm:gap-4 sm:pb-6 md:flex-row md:items-end">
-        <div className="space-y-1.5 sm:space-y-2">
-          <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-rose-400 sm:text-xs">
-            <Icon size={14} />
+      <div className="mb-6 flex flex-col justify-between gap-2.5 border-b border-white/10 pb-4 sm:mb-10 sm:gap-4 sm:pb-6 md:flex-row md:items-end">
+        <div className="space-y-1 sm:space-y-2">
+          <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-400 sm:text-xs">
+            <Icon size={13} />
             <span>{badge}</span>
           </div>
-          <h2 className="text-2xl font-bold tracking-tight text-white sm:text-4xl md:text-5xl">
+          <h2 className="text-xl font-bold tracking-tight text-white sm:text-4xl md:text-5xl">
             {title}
           </h2>
         </div>
@@ -246,44 +259,46 @@ function ShowcaseGrid({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
         {items.map((item, idx) => (
           <motion.article
             key={item.id}
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: "some" }}
             transition={{
-              duration: 0.45,
-              delay: idx * 0.06,
+              duration: 0.4,
+              delay: idx * 0.05,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d111a]/80 transition-colors hover:border-rose-400/40"
+            className="group relative flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0d111a]/80 transition-colors hover:border-rose-400/40 sm:rounded-2xl"
           >
-            <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-900">
-              <img
-                src={item.coverUrl}
-                alt={`${item.title} — ${badge.toLowerCase()}`}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0d111a] via-transparent to-transparent" />
-              <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-[#07090f]/75 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-rose-200 backdrop-blur-sm">
-                {badge}
-              </span>
-            </div>
+            <Link href={item.href} className="flex flex-1 flex-col">
+              <div className="relative aspect-[2/3] w-full overflow-hidden bg-neutral-900 sm:aspect-[3/4]">
+                <img
+                  src={item.coverUrl}
+                  alt={`${item.title} — ${badge.toLowerCase()}`}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0d111a] via-transparent to-transparent" />
+                <span className="absolute left-2 top-2 rounded-full border border-white/15 bg-[#07090f]/75 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-rose-200 backdrop-blur-sm sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px]">
+                  {badge}
+                </span>
+              </div>
 
-            <div className="flex flex-1 flex-col space-y-2 p-4 sm:p-5">
-              <p className="text-[11px] font-medium text-rose-300/90">
-                {item.tag}
-              </p>
-              <h3 className="line-clamp-1 text-base font-bold text-white sm:text-lg">
-                {item.title}
-              </h3>
-              <p className="line-clamp-3 text-xs leading-relaxed text-neutral-400">
-                {item.summary}
-              </p>
-            </div>
+              <div className="flex flex-1 flex-col space-y-1.5 p-3 sm:space-y-2 sm:p-5">
+                <p className="line-clamp-1 text-[10px] font-medium text-rose-300/90 sm:text-[11px]">
+                  {item.tag}
+                </p>
+                <h3 className="line-clamp-1 text-sm font-bold text-white sm:text-lg">
+                  {item.title}
+                </h3>
+                <p className="line-clamp-2 text-[11px] leading-snug text-neutral-400 sm:line-clamp-3 sm:text-xs sm:leading-relaxed">
+                  {item.summary}
+                </p>
+              </div>
+            </Link>
           </motion.article>
         ))}
       </div>
@@ -322,23 +337,26 @@ export default function HomePage() {
   }, []);
 
   const displayName = user?.username?.trim() || "Mi perfil";
+  const profileHref = user?.username
+    ? `/profile/${encodeURIComponent(user.username)}`
+    : "/settings/account";
 
   return (
     <div className="min-h-screen bg-[#07090f] text-neutral-50">
       {/* Navbar minimalista con acceso inteligente según sesión */}
       <motion.nav
         aria-label="Navegación principal"
-        className="fixed top-0 z-50 flex h-16 w-full items-center justify-between px-4 transition-colors duration-300 sm:px-8 md:h-20 md:px-14 lg:px-20"
+        className="fixed top-0 z-50 flex h-14 w-full items-center justify-between px-4 transition-colors duration-300 sm:h-16 sm:px-8 md:h-20 md:px-14 lg:px-20"
         animate={{
           backgroundColor: isScrolled
-            ? "rgba(7, 9, 15, 0.82)"
+            ? "rgba(7, 9, 15, 0.85)"
             : "rgba(7, 9, 15, 0)",
           backdropFilter: isScrolled ? "blur(12px)" : "blur(0px)",
         }}
       >
         <Link
           href="/"
-          className="text-lg font-black tracking-tight text-white sm:text-xl md:text-2xl"
+          className="text-base font-black tracking-tight text-white sm:text-xl md:text-2xl"
         >
           Mangas<span className="text-rose-400">Rem</span>
         </Link>
@@ -349,41 +367,53 @@ export default function HomePage() {
             className="h-8 w-24 animate-pulse rounded-full bg-white/10"
           />
         ) : isAuthenticated ? (
-          <div className="flex items-center gap-3 sm:gap-5">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Link
-              href={user?.username ? `/profile/${encodeURIComponent(user.username)}` : "/profile"}
+              href="/favorites"
+              className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white md:inline-flex"
+            >
+              <Bookmark size={14} className="text-rose-400" />
+              <span>Favoritos</span>
+            </Link>
+            <Link
+              href={profileHref}
               className="hidden items-center gap-1.5 text-sm font-medium text-neutral-300 transition-colors hover:text-white sm:inline-flex"
             >
               <User size={16} className="text-rose-400" />
-              <span className="max-w-[140px] truncate">{displayName}</span>
+              <span className="max-w-[130px] truncate">{displayName}</span>
             </Link>
             <Link
               href="/discover"
-              className="group inline-flex items-center gap-2 rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-100 transition-all hover:border-rose-400/60 hover:bg-rose-500/25 sm:text-sm"
+              className="group inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-100 transition-all hover:border-rose-400/60 hover:bg-rose-500/25 sm:px-3.5 sm:text-sm"
             >
               <Compass
-                size={16}
+                size={15}
                 className="text-rose-300 transition-transform duration-200 group-hover:rotate-45"
               />
-              <span>Explorar biblioteca</span>
+              <span>Explorar</span>
             </Link>
           </div>
         ) : (
-          <Link
-            href="/login"
-            className="group inline-flex items-center gap-2 px-1.5 py-1.5 text-sm font-semibold tracking-tight text-white transition-colors hover:text-rose-300 sm:text-base md:text-lg"
-          >
-            <User
-              size={20}
-              className="text-rose-400 transition-transform duration-200 group-hover:scale-105 group-hover:text-rose-300"
-            />
-            <span className="underline-offset-4 group-hover:underline">Login</span>
-          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-white/10 hover:text-white sm:text-sm"
+            >
+              <User size={16} className="text-rose-400" />
+              <span>Ingresar</span>
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex items-center rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-400 sm:text-sm"
+            >
+              Registrarse
+            </Link>
+          </div>
         )}
       </motion.nav>
 
       {/* Hero responsivo para mobile, tablet y desktop */}
-      <header className="relative flex min-h-[78svh] items-end overflow-hidden px-4 pb-14 pt-28 sm:min-h-[82svh] sm:px-8 sm:pb-16 md:min-h-[86vh] md:px-14 md:pb-20 lg:px-20 lg:pb-24">
+      <header className="relative flex min-h-[70svh] items-end overflow-hidden px-4 pb-10 pt-24 sm:min-h-[80svh] sm:px-8 sm:pb-16 sm:pt-28 md:min-h-[86vh] md:px-14 md:pb-20 lg:px-20 lg:pb-24">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=2000')] bg-cover bg-center opacity-45"
@@ -398,41 +428,63 @@ export default function HomePage() {
         />
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 w-full max-w-3xl space-y-5 sm:space-y-6"
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-10 w-full max-w-3xl space-y-4 sm:space-y-6"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-rose-300/90 sm:text-xs">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-rose-300/90 sm:text-xs">
             Archivo editorial · RemAi
           </p>
-          <h1 className="text-4xl font-extrabold leading-[0.98] tracking-tight text-white sm:text-6xl md:text-7xl lg:text-8xl">
+          <h1 className="text-3xl font-extrabold leading-[1.02] tracking-tight text-white sm:text-6xl md:text-7xl lg:text-8xl">
             Historias que se quedan en la{" "}
             <span className="text-neutral-400">memoria.</span>
           </h1>
-          <p className="max-w-xl text-sm leading-relaxed text-neutral-300 sm:text-base md:text-lg">
+          <p className="max-w-xl text-xs leading-relaxed text-neutral-300 sm:text-base md:text-lg">
             Un espacio sobrio para descubrir manga y manhwa con enfoque en el
             arte, el ritmo de lectura y una experiencia sin ruido visual.
           </p>
 
-          <div className="pt-2">
-            {isAuthenticated ? (
-              <Link
-                href="/discover"
-                className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-rose-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-4"
-              >
-                <Compass size={18} />
-                <span>Explorar biblioteca</span>
-                <ArrowUpRight size={18} />
-              </Link>
+          <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:gap-3 sm:pt-2">
+            {isLoading ? (
+              <div
+                aria-hidden="true"
+                className="h-12 w-full animate-pulse rounded-full bg-white/10 sm:w-48"
+              />
+            ) : isAuthenticated ? (
+              <>
+                <Link
+                  href="/discover"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-3.5 sm:text-base"
+                >
+                  <Compass size={18} />
+                  <span>Ir a Discover</span>
+                  <ArrowUpRight size={18} />
+                </Link>
+                <Link
+                  href="/favorites"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-neutral-100 transition-colors hover:border-white/30 hover:bg-white/10 sm:w-auto sm:px-6 sm:py-3.5 sm:text-base"
+                >
+                  <Bookmark size={17} className="text-rose-300" />
+                  <span>Mis favoritos</span>
+                </Link>
+              </>
             ) : (
-              <Link
-                href="/register"
-                className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-rose-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-4"
-              >
-                <span>Crear cuenta</span>
-                <ArrowUpRight size={18} />
-              </Link>
+              <>
+                <Link
+                  href="/register"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-3.5 sm:text-base"
+                >
+                  <span>Crear cuenta gratis</span>
+                  <ArrowUpRight size={18} />
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-neutral-100 transition-colors hover:border-white/30 hover:bg-white/10 sm:w-auto sm:px-6 sm:py-3.5 sm:text-base"
+                >
+                  <span>Ya tengo cuenta</span>
+                </Link>
+              </>
             )}
           </div>
         </motion.div>
@@ -464,23 +516,23 @@ export default function HomePage() {
         whileInView="visible"
         viewport={{ once: true, amount: "some" }}
         variants={REVEAL_VARIANTS}
-        className="border-t border-white/10 bg-[#0a0d14]/70 px-4 py-16 sm:px-8 md:px-14 md:py-24 lg:px-20"
+        className="border-t border-white/10 bg-[#0a0d14]/70 px-4 py-12 sm:px-8 sm:py-16 md:px-14 md:py-24 lg:px-20"
       >
-        <div className="mx-auto max-w-7xl space-y-10 sm:space-y-14">
-          <div className="max-w-2xl space-y-2.5 sm:space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-rose-400 sm:text-xs">
+        <div className="mx-auto max-w-7xl space-y-8 sm:space-y-14">
+          <div className="max-w-2xl space-y-2 sm:space-y-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-400 sm:text-xs">
               Enfoque
             </p>
-            <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl md:text-4xl">
+            <h2 className="text-xl font-bold tracking-tight text-white sm:text-3xl md:text-4xl">
               Menos distracciones, más lectura.
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 md:gap-8">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 md:gap-8">
             {PILLARS.map(({ icon: Icon, title, description }, idx) => (
               <motion.div
                 key={title}
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: "some" }}
                 transition={{
@@ -488,9 +540,9 @@ export default function HomePage() {
                   delay: idx * 0.08,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className="space-y-2.5 border-l border-rose-400/35 pl-4 sm:pl-5"
+                className="space-y-2 border-l border-rose-400/35 pl-4 sm:space-y-2.5 sm:pl-5"
               >
-                <Icon size={20} className="text-rose-400" />
+                <Icon size={18} className="text-rose-400 sm:h-5 sm:w-5" />
                 <h3 className="text-sm font-semibold text-white sm:text-base">
                   {title}
                 </h3>

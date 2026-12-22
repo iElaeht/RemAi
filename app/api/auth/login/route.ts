@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateUser, createAuthSession } from "@/lib/auth/auth.service";
 
 const loginSchema = z.object({
-  emailOrUsername: z.string().min(1, "Requerido"),
+  emailOrUsername: z.string().trim().min(1, "Requerido"),
   password: z.string().min(1, "Contraseña requerida"),
 });
 
@@ -25,10 +25,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const { ipAddress, userAgent } = {
-      ipAddress: req.headers.get("x-forwarded-for") ?? undefined,
-      userAgent: req.headers.get("user-agent") ?? undefined,
-    };
+    const rawForwarded = req.headers.get("x-forwarded-for");
+    const ipAddress = rawForwarded?.split(",")[0]?.trim() || undefined;
+    const userAgent = req.headers.get("user-agent") ?? undefined;
 
     const user = await authenticateUser({
       emailOrUsername: parsed.data.emailOrUsername,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 
 const EYE_OPEN = (
@@ -26,7 +26,7 @@ const EYE_CLOSED = (
       strokeLinecap="round"
       strokeLinejoin="round"
       strokeWidth={1.5}
-      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 9.482m0 0L9.88 9.88"
+      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 0 01-4.132 9.482m0 0L9.88 9.88"
     />
   </svg>
 );
@@ -49,12 +49,34 @@ function checkPassword(value: string): PasswordCheck {
   };
 }
 
+function humanizeAuthMessage(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  const lower = raw.toLowerCase();
+  if (lower.includes("datos inválidos") || lower.includes("invalid")) {
+    return "Revisa que hayas escrito bien el dato y vuelve a intentarlo.";
+  }
+  if (lower.includes("expirado")) {
+    return "Ese código ya venció. Pide uno nuevo para continuar.";
+  }
+  if (lower.includes("demasiados intentos")) {
+    return "Superaste el límite de intentos. Espera un momento antes de probar otra vez.";
+  }
+  if (lower.includes("código inválido")) {
+    return "Ese código no coincide. Revisa tu correo e inténtalo de nuevo.";
+  }
+  if (lower.includes("igual a la actual")) {
+    return "Elige una contraseña distinta a la que usas ahora.";
+  }
+  return raw;
+}
+
 type Step = "request" | "verify" | "reset" | "completed";
 
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState<Step>("request");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -75,6 +97,8 @@ export default function ForgotPasswordPage() {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [attemptsRemaining, setAttemptsRemaining] = useState(5);
   const [otpError, setOtpError] = useState("");
+
+  const otpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   const currentStepIndex =
     step === "request" ? 1 : step === "verify" ? 2 : step === "reset" ? 3 : 4;
@@ -104,12 +128,32 @@ export default function ForgotPasswordPage() {
     const atIndex = value.indexOf("@");
     if (atIndex >= 0) {
       const domain = value.slice(atIndex + 1);
-      setDomainHint(domain.includes(".") ? "Dominio válido" : "Dominio incompleto");
+      setDomainHint(domain.includes(".") ? "Formato de correo listo" : "Falta completar el dominio");
       setShowDomainChips(!domain.includes("."));
     } else {
       setDomainHint("");
       setShowDomainChips(false);
     }
+  };
+
+  const handleOtpPaste = (startIndex: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pastedDigits = e.clipboardData.getData("text").replace(/\D/g, "");
+    if (!pastedDigits) return;
+
+    const currentChars = Array.from({ length: 6 }, (_, idx) => code[idx] ?? "");
+    const baseIndex = pastedDigits.length >= 6 ? 0 : startIndex;
+
+    for (let offset = 0; offset < pastedDigits.length && baseIndex + offset < 6; offset++) {
+      currentChars[baseIndex + offset] = pastedDigits[offset];
+    }
+
+    const nextCode = currentChars.join("").slice(0, 6);
+    setCode(nextCode);
+    setOtpError("");
+
+    const focusIndex = Math.min(5, baseIndex + pastedDigits.length - 1);
+    otpInputsRef.current[focusIndex]?.focus();
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -118,31 +162,37 @@ export default function ForgotPasswordPage() {
     setError("");
     setMessage("");
 
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim();
+    const resolvedIdentifier = useEmailMode ? normalizedEmail : normalizedUsername;
+
     try {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: useEmailMode ? email.trim() : "",
-          username: !useEmailMode ? username.trim() : "",
+          email: useEmailMode ? normalizedEmail : "",
+          username: !useEmailMode ? normalizedUsername : "",
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Error al procesar la solicitud");
+        setError(humanizeAuthMessage(data.error, "No pudimos enviar el código. Intenta de nuevo."));
         setLoading(false);
         return;
       }
 
+      setIdentifier(resolvedIdentifier);
+      setCode("");
       setLoading(false);
       setStep("verify");
       setResendCooldown(30);
-      setMessage("Si la cuenta existe, se ha enviado un código de verificación.");
+      setMessage("Revisa tu bandeja o spam: si la cuenta existe, ya te enviamos el código.");
       setAttemptsRemaining(5);
     } catch {
       setLoading(false);
-      setError("Error interno del servidor");
+      setError("Hubo un problema de conexión. Inténtalo en unos segundos.");
     }
   };
 
@@ -151,20 +201,26 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setOtpError("");
 
+    const target = (identifier || email.trim().toLowerCase() || username.trim()).trim();
+
     try {
       const res = await fetch("/api/auth/forgot-password/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          emailOrUsername: (email || username).trim(),
+          emailOrUsername: target,
           code,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setAttemptsRemaining((c) => Math.max(0, c - 1));
-        setOtpError(data.error || "Código inválido");
+        if (typeof data.remainingAttempts === "number") {
+          setAttemptsRemaining(data.remainingAttempts);
+        } else {
+          setAttemptsRemaining((c) => Math.max(0, c - 1));
+        }
+        setOtpError(humanizeAuthMessage(data.error, "Ese código no coincide. Inténtalo de nuevo."));
         setLoading(false);
         return;
       }
@@ -173,7 +229,7 @@ export default function ForgotPasswordPage() {
       setStep("reset");
     } catch {
       setLoading(false);
-      setOtpError("Error interno del servidor");
+      setOtpError("No pudimos verificar el código ahora mismo. Revisa tu conexión.");
     }
   };
 
@@ -182,13 +238,15 @@ export default function ForgotPasswordPage() {
     setError("");
 
     if (!allChecksMet) {
-      setError("La contraseña no cumple con los requisitos obligatorios");
+      setError("Tu contraseña aún no cumple con los requisitos mínimos.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Las contraseñas no coinciden");
+      setError("Ambas contraseñas deben ser iguales.");
       return;
     }
+
+    const target = (identifier || email.trim().toLowerCase() || username.trim()).trim();
 
     setLoading(true);
     try {
@@ -196,7 +254,7 @@ export default function ForgotPasswordPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          emailOrUsername: (email || username).trim(),
+          emailOrUsername: target,
           code,
           newPassword,
           revokeAllSessions,
@@ -205,7 +263,9 @@ export default function ForgotPasswordPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Error al restablecer la contraseña");
+        setError(
+          humanizeAuthMessage(data.error, "No pudimos guardar tu nueva contraseña. Inténtalo otra vez."),
+        );
         setLoading(false);
         return;
       }
@@ -214,7 +274,7 @@ export default function ForgotPasswordPage() {
       setStep("completed");
     } catch {
       setLoading(false);
-      setError("Error interno del servidor");
+      setError("Hubo un fallo al guardar el cambio. Intenta de nuevo.");
     }
   };
 
@@ -224,20 +284,36 @@ export default function ForgotPasswordPage() {
     setMessage("");
     setOtpError("");
     setCode("");
+    setIdentifier("");
   };
 
   const handleResend = async () => {
     if (resendCooldown > 0) return;
     setResendCooldown(30);
     setOtpError("");
+    setMessage("");
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim();
+    const payload = useEmailMode
+      ? { email: normalizedEmail || (identifier.includes("@") ? identifier : "") }
+      : { username: normalizedUsername || (!identifier.includes("@") ? identifier : "") };
+
     try {
-      await fetch("/api/auth/resend-2fa", {
+      const res = await fetch("/api/auth/forgot-password/resend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emailOrUsername: (email || username).trim() }),
+        body: JSON.stringify(payload),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOtpError(humanizeAuthMessage(data.error, "No pudimos reenviar el código ahora mismo."));
+        return;
+      }
+      setCode("");
+      setMessage("Te enviamos un código nuevo. Revisa tu correo.");
     } catch {
-      setOtpError("No se pudo reenviar el código");
+      setOtpError("No pudimos reenviar el código ahora mismo. Inténtalo de nuevo.");
     }
   };
 
@@ -265,7 +341,7 @@ export default function ForgotPasswordPage() {
               Restablecer Contraseña
             </h1>
             <p className="text-xs text-neutral-400">
-              Recupera el acceso a tu cuenta de RemAi.
+              Recupera el acceso a tu cuenta de MangasRem.
             </p>
           </div>
 
@@ -321,7 +397,7 @@ export default function ForgotPasswordPage() {
                   type="email"
                   required
                   className={inputClass()}
-                  placeholder="correo@gmail.com"
+                  placeholder="correo@dominio"
                   value={email}
                   onChange={(e) => handleEmailChange(e.target.value)}
                 />
@@ -343,7 +419,9 @@ export default function ForgotPasswordPage() {
                 {domainHint && (
                   <p
                     className={`mt-1.5 text-xs ${
-                      domainHint === "Dominio válido" ? "text-emerald-400" : "text-amber-300"
+                      domainHint === "Formato de correo listo"
+                        ? "text-emerald-400"
+                        : "text-amber-300"
                     }`}
                   >
                     {domainHint}
@@ -362,7 +440,7 @@ export default function ForgotPasswordPage() {
                   type="text"
                   required
                   className={inputClass()}
-                  placeholder="usuario"
+                  placeholder="username"
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
@@ -400,7 +478,7 @@ export default function ForgotPasswordPage() {
             </p>
             <p className="text-[11px] text-neutral-400 leading-relaxed">
               Por seguridad no es posible cambiar el correo sin verificarlo. Contacta al soporte
-              de RemAi para validar tu identidad manualmente.
+              de MangasRem para validar tu identidad manualmente.
             </p>
           </div>
         </>
@@ -411,9 +489,15 @@ export default function ForgotPasswordPage() {
           <div className="space-y-1 text-center">
             <h1 className="text-2xl font-bold tracking-tight text-white">Verificar Código</h1>
             <p className="text-xs text-neutral-400">
-              Ingresa el código de 6 dígitos enviado a tu correo.
+              Escribe o pega el código de 6 dígitos que llegó a tu correo.
             </p>
           </div>
+
+          {message && (
+            <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-200">
+              {message}
+            </div>
+          )}
 
           {otpError && (
             <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 px-3.5 py-2.5 text-sm text-rose-200">
@@ -422,7 +506,8 @@ export default function ForgotPasswordPage() {
           )}
 
           <p className="text-xs text-neutral-400 text-center">
-            Intentos restantes: <b className="text-white">{attemptsRemaining}</b>
+            Te quedan <b className="text-white">{attemptsRemaining}</b>{" "}
+            {attemptsRemaining === 1 ? "intento" : "intentos"}
           </p>
 
           <form onSubmit={handleVerifySubmit} className="space-y-4">
@@ -430,16 +515,38 @@ export default function ForgotPasswordPage() {
               {Array.from({ length: 6 }).map((_, i) => (
                 <input
                   key={i}
+                  ref={(el) => {
+                    otpInputsRef.current[i] = el;
+                  }}
                   type="text"
                   maxLength={1}
                   inputMode="numeric"
                   className="w-full h-12 rounded-xl border border-white/10 focus:border-rose-400 bg-[#07090f]/80 font-mono text-lg font-bold text-white text-center outline-none transition-colors"
                   value={code[i] || ""}
+                  onPaste={(e) => handleOtpPaste(i, e)}
                   onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 1);
-                    setCode((prev) => prev.slice(0, i) + val + prev.slice(i + 1));
-                    if (val && i < 5) {
-                      ((e.target as HTMLInputElement).nextElementSibling as HTMLElement)?.focus();
+                    const digits = e.target.value.replace(/\D/g, "");
+                    if (!digits) {
+                      setCode((prev) => {
+                        const chars = Array.from({ length: 6 }, (_, idx) => prev[idx] ?? "");
+                        chars[i] = "";
+                        return chars.join("");
+                      });
+                      return;
+                    }
+
+                    setCode((prev) => {
+                      const chars = Array.from({ length: 6 }, (_, idx) => prev[idx] ?? "");
+                      for (let offset = 0; offset < digits.length && i + offset < 6; offset++) {
+                        chars[i + offset] = digits[offset];
+                      }
+                      return chars.join("").slice(0, 6);
+                    });
+                    setOtpError("");
+
+                    const nextFocus = Math.min(5, i + digits.length);
+                    if (digits.length > 0 && i < 5) {
+                      otpInputsRef.current[nextFocus]?.focus();
                     }
                   }}
                   onKeyDown={(e) => {
@@ -448,9 +555,7 @@ export default function ForgotPasswordPage() {
                       !(e.target as HTMLInputElement).value &&
                       i > 0
                     ) {
-                      (
-                        (e.target as HTMLInputElement).previousElementSibling as HTMLElement
-                      )?.focus();
+                      otpInputsRef.current[i - 1]?.focus();
                     }
                   }}
                   autoComplete="one-time-code"
@@ -463,7 +568,7 @@ export default function ForgotPasswordPage() {
               disabled={loading || code.length !== 6 || attemptsRemaining === 0}
               className="w-full cursor-pointer rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition-all"
             >
-              {loading ? "Verificando…" : "Verificar y continuar"}
+              {loading ? "Comprobando código…" : "Verificar y continuar"}
             </button>
           </form>
 
@@ -474,14 +579,14 @@ export default function ForgotPasswordPage() {
               disabled={resendCooldown > 0}
               className="w-full cursor-pointer rounded-xl border border-white/10 hover:bg-white/5 px-4 py-2 text-xs font-medium text-neutral-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {resendCooldown > 0 ? `Reenviar en ${resendCooldown}s` : "Reenviar código"}
+              {resendCooldown > 0 ? `Pedir otro en ${resendCooldown}s` : "Enviar código de nuevo"}
             </button>
             <button
               type="button"
               onClick={handleBackToRequest}
               className="w-full cursor-pointer rounded-xl border border-white/10 hover:bg-white/5 px-4 py-2 text-xs font-medium text-neutral-400 hover:text-white transition-colors"
             >
-              Paso anterior
+              Cambiar correo o usuario
             </button>
           </div>
         </>
@@ -492,7 +597,7 @@ export default function ForgotPasswordPage() {
           <div className="space-y-1 text-center">
             <h1 className="text-2xl font-bold tracking-tight text-white">Nueva Contraseña</h1>
             <p className="text-xs text-neutral-400">
-              Crea una contraseña nueva para tu cuenta de RemAi.
+              Elige una contraseña nueva para tu cuenta de MangasRem.
             </p>
           </div>
 
@@ -504,16 +609,21 @@ export default function ForgotPasswordPage() {
 
           <form onSubmit={handleResetSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-neutral-300 mb-1.5">
-                Nombre de usuario asociado
+              <label
+                htmlFor="reset-account-identifier"
+                className="block text-xs font-medium text-neutral-400 mb-1.5"
+              >
+                Cuenta a recuperar
               </label>
               <input
+                id="reset-account-identifier"
                 type="text"
-                required
-                className={inputClass()}
-                placeholder="tu_usuario"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                disabled
+                readOnly
+                aria-disabled="true"
+                className="w-full rounded-xl border border-white/10 bg-neutral-800/75 px-3.5 py-2.5 text-sm text-neutral-400 placeholder:text-neutral-500 outline-none cursor-not-allowed select-none opacity-80"
+                placeholder="username"
+                value={identifier || username || email}
               />
             </div>
 
@@ -549,7 +659,7 @@ export default function ForgotPasswordPage() {
                       {checks.length ? "✓" : "•"}
                     </span>
                     <span className={checks.length ? "text-emerald-200" : "text-neutral-400"}>
-                      Contraseña mayor de 8 dígitos
+                      Al menos 8 caracteres
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -557,7 +667,7 @@ export default function ForgotPasswordPage() {
                       {checks.uppercase ? "✓" : "•"}
                     </span>
                     <span className={checks.uppercase ? "text-emerald-200" : "text-neutral-400"}>
-                      Incluir una mayúscula
+                      Una letra mayúscula
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -565,14 +675,14 @@ export default function ForgotPasswordPage() {
                       {checks.digit ? "✓" : "•"}
                     </span>
                     <span className={checks.digit ? "text-emerald-200" : "text-neutral-400"}>
-                      Incluir números
+                      Al menos un número
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className={checks.special ? "text-emerald-300" : "text-neutral-500"}>
                       {checks.special ? "✓" : "•"}
                     </span>
-                    <span className="text-neutral-400">Incluir carácter (Opcional)</span>
+                    <span className="text-neutral-400">Un símbolo (opcional)</span>
                   </div>
                 </div>
               )}
@@ -612,20 +722,40 @@ export default function ForgotPasswordPage() {
                   }`}
                 >
                   <span>{passwordsMatch ? "✓" : "•"}</span>
-                  <span>Deben coincidir</span>
+                  <span>{passwordsMatch ? "Las contraseñas coinciden" : "Aún no coinciden"}</span>
                 </div>
               )}
             </div>
 
-            <label className="flex items-start gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={revokeAllSessions}
-                onChange={(e) => setRevokeAllSessions(e.target.checked)}
-                className="mt-0.5 rounded border-white/20 bg-[#07090f] text-rose-500 focus:ring-rose-500"
-              />
-              <span className="text-xs text-neutral-400 leading-snug">
-                Cerrar sesión en todos los dispositivos activos por seguridad
+            <label
+              htmlFor="revoke-all-sessions"
+              className="group flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-[#07090f]/70 px-3.5 py-3 transition-colors hover:border-rose-400/35 hover:bg-[#0d111a]/90 select-none"
+            >
+              <span className="relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                <input
+                  id="revoke-all-sessions"
+                  type="checkbox"
+                  checked={revokeAllSessions}
+                  onChange={(e) => setRevokeAllSessions(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="flex h-4 w-4 items-center justify-center rounded border border-white/25 bg-[#07090f] text-transparent transition-colors peer-checked:border-rose-500 peer-checked:bg-rose-500 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-rose-400/60">
+                  <svg
+                    className="h-3 w-3"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3.5 8.5l2.8 2.8 6.2-6.6" />
+                  </svg>
+                </span>
+              </span>
+              <span className="text-xs leading-relaxed text-neutral-300 transition-colors group-hover:text-white">
+                Cerrar sesión en los demás dispositivos para proteger tu cuenta
               </span>
             </label>
 
@@ -634,18 +764,18 @@ export default function ForgotPasswordPage() {
               disabled={loading || !allChecksMet || newPassword !== confirmPassword}
               className="w-full cursor-pointer rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition-all"
             >
-              {loading ? "Guardando cambios…" : "Actualizar credenciales"}
+              {loading ? "Guardando contraseña…" : "Guardar nueva contraseña"}
             </button>
           </form>
 
           <p className="text-center text-xs text-neutral-400">
-            ¿Cambiaste de opinión?{" "}
+            ¿Prefieres empezar de nuevo?{" "}
             <button
               type="button"
               onClick={handleBackToRequest}
               className="cursor-pointer text-rose-400 hover:text-rose-300 font-medium transition-colors"
             >
-              Paso anterior
+              Volver al inicio
             </button>
           </p>
         </>
@@ -654,7 +784,7 @@ export default function ForgotPasswordPage() {
       {step === "completed" && (
         <div className="space-y-4 text-center py-2">
           <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-            Contraseña restablecida con éxito. Tu cuenta está lista para iniciar sesión.
+            Listo, tu contraseña cambió sin problemas. Ya puedes entrar con ella.
           </div>
           <Link
             href="/login"
