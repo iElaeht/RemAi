@@ -25,17 +25,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {},
   });
 
-  let mounted = true;
-
   useEffect(() => {
+    const controller = new AbortController();
+
     const loadSession = async () => {
       try {
         const res = await fetch("/api/auth/me", {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
         });
-
-        if (!mounted) return;
 
         if (res.ok) {
           const data = await res.json();
@@ -75,8 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             },
           }));
         }
-      } catch {
-        if (!mounted) return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setState((prev) => ({
           ...prev,
           isAuthenticated: false,
@@ -89,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadSession();
 
     return () => {
-      mounted = false;
+      controller.abort();
     };
   }, []);
 

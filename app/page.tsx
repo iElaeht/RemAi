@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
   User,
+  Compass,
   Sparkles,
   Layers,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   BookOpen,
   Smartphone,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import Footer from "@/components/layout/Footer";
 
 interface ShowcaseTitle {
@@ -290,6 +292,7 @@ function ShowcaseGrid({
 }
 
 export default function HomePage() {
+  const { isAuthenticated, isLoading, user } = useAuth();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mangas, setMangas] = useState<ShowcaseTitle[]>(FALLBACK_MANGAS);
   const [manhwas, setManhwas] = useState<ShowcaseTitle[]>(FALLBACK_MANHWAS);
@@ -318,9 +321,11 @@ export default function HomePage() {
     };
   }, []);
 
+  const displayName = user?.username?.trim() || "Mi perfil";
+
   return (
     <div className="min-h-screen bg-[#07090f] text-neutral-50">
-      {/* Navbar minimalista con Login + ícono adjunto sin fondo */}
+      {/* Navbar minimalista con acceso inteligente según sesión */}
       <motion.nav
         aria-label="Navegación principal"
         className="fixed top-0 z-50 flex h-16 w-full items-center justify-between px-4 transition-colors duration-300 sm:px-8 md:h-20 md:px-14 lg:px-20"
@@ -338,16 +343,43 @@ export default function HomePage() {
           Mangas<span className="text-rose-400">Rem</span>
         </Link>
 
-        <Link
-          href="/login"
-          className="group inline-flex items-center gap-2 px-1.5 py-1.5 text-sm font-semibold tracking-tight text-white transition-colors hover:text-rose-300 sm:text-base md:text-lg"
-        >
-          <User
-            size={20}
-            className="text-rose-400 transition-transform duration-200 group-hover:scale-105 group-hover:text-rose-300"
+        {isLoading ? (
+          <div
+            aria-hidden="true"
+            className="h-8 w-24 animate-pulse rounded-full bg-white/10"
           />
-          <span className="underline-offset-4 group-hover:underline">Login</span>
-        </Link>
+        ) : isAuthenticated ? (
+          <div className="flex items-center gap-3 sm:gap-5">
+            <Link
+              href={user?.username ? `/profile/${encodeURIComponent(user.username)}` : "/profile"}
+              className="hidden items-center gap-1.5 text-sm font-medium text-neutral-300 transition-colors hover:text-white sm:inline-flex"
+            >
+              <User size={16} className="text-rose-400" />
+              <span className="max-w-[140px] truncate">{displayName}</span>
+            </Link>
+            <Link
+              href="/discover"
+              className="group inline-flex items-center gap-2 rounded-full border border-rose-400/35 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-100 transition-all hover:border-rose-400/60 hover:bg-rose-500/25 sm:text-sm"
+            >
+              <Compass
+                size={16}
+                className="text-rose-300 transition-transform duration-200 group-hover:rotate-45"
+              />
+              <span>Explorar biblioteca</span>
+            </Link>
+          </div>
+        ) : (
+          <Link
+            href="/login"
+            className="group inline-flex items-center gap-2 px-1.5 py-1.5 text-sm font-semibold tracking-tight text-white transition-colors hover:text-rose-300 sm:text-base md:text-lg"
+          >
+            <User
+              size={20}
+              className="text-rose-400 transition-transform duration-200 group-hover:scale-105 group-hover:text-rose-300"
+            />
+            <span className="underline-offset-4 group-hover:underline">Login</span>
+          </Link>
+        )}
       </motion.nav>
 
       {/* Hero responsivo para mobile, tablet y desktop */}
@@ -384,13 +416,24 @@ export default function HomePage() {
           </p>
 
           <div className="pt-2">
-            <Link
-              href="/register"
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-rose-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-4"
-            >
-              <span>Crear cuenta</span>
-              <ArrowUpRight size={18} />
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                href="/discover"
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-rose-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-4"
+              >
+                <Compass size={18} />
+                <span>Explorar biblioteca</span>
+                <ArrowUpRight size={18} />
+              </Link>
+            ) : (
+              <Link
+                href="/register"
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-rose-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-4"
+              >
+                <span>Crear cuenta</span>
+                <ArrowUpRight size={18} />
+              </Link>
+            )}
           </div>
         </motion.div>
       </header>

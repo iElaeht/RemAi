@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth/session";
  * Obtiene la sesión del usuario desde una Request de API route.
  * Retorna null si no hay sesión válida.
  */
-export async function getApiSession(req: Request) {
+export async function getApiSession() {
   return await getSession();
 }
 
@@ -15,7 +15,7 @@ export async function getApiSession(req: Request) {
  * o la sesión del usuario si está autenticado.
  */
 export async function requireAuth(req: Request, allowedRoles?: string[]) {
-  const session = await getApiSession(req);
+  const session = await getApiSession();
 
   if (!session) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });

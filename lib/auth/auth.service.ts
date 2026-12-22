@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { Prisma, VerificationPurpose } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   hashPassword,
@@ -10,6 +11,10 @@ import {
 import { sendRegistrationCodeEmail } from "@/lib/mailer";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,24}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_VERIFY_PURPOSE: VerificationPurpose = "EMAIL_VERIFY";
+const EMAIL_CHANGE_PURPOSE: VerificationPurpose = "EMAIL_CHANGE";
+const PASSWORD_CHANGE_PURPOSE: VerificationPurpose = "PASSWORD_RESET";
 const OTP_TTL_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -21,10 +26,13 @@ export type AuthErrorCode =
   | "EMAIL_TAKEN"
   | "USERNAME_TAKEN"
   | "USERNAME_INVALID"
+  | "INVALID_INPUT"
   | "USER_NOT_FOUND"
+  | "SESSION_NOT_FOUND"
   | "INVALID_CREDENTIALS"
   | "ACCOUNT_LOCKED"
   | "EMAIL_NOT_VERIFIED"
+  | "ALREADY_VERIFIED"
   | "OTP_INVALID"
   | "OTP_EXPIRED"
   | "OTP_MAX_ATTEMPTS"
@@ -74,6 +82,116 @@ export function validateUsername(username: string): void {
   }
 }
 
+function assertOtpMatches(code: string, codeHash: string): boolean {
+  const candidateHash = hashOtpCode(code.trim());
+  const a = Buffer.from(candidateHash, "utf8");
+  const b = Buffer.from(codeHash, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function getLatestActiveCode(
+  userId: string,
+  purpose: VerificationPurpose,
+) {
+  return prisma.verificationCode.findFirst({
+    where: {
+      userId,
+      purpose,
+      consumedAt: null,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+async function validateAndConsumeOtp({
+  userId,
+  purpose,
+  token,
+  consume,
+  expiredMessage = "El código ha expirado o no existe",
+  invalidMessage = "Código inválido",
+}: {
+  userId: string;
+  purpose: VerificationPurpose;
+  token: string;
+  consume: boolean;
+  expiredMessage?: string;
+  invalidMessage?: string;
+}) {
+  const codeRecord = await getLatestActiveCode(userId, purpose);
+  if (!codeRecord) {
+    throw new AuthError({
+      code: "OTP_EXPIRED",
+      message: expiredMessage,
+      status: 410,
+    });
+  }
+
+  const currentAttempts = codeRecord.attempts ?? 0;
+  if (currentAttempts >= MAX_OTP_ATTEMPTS) {
+    const lockExpiresAt = new Date(
+      new Date(codeRecord.createdAt).getTime() + LOCKOUT_MINUTES * 60 * 1000,
+    );
+    const retryAfterSeconds = Math.max(
+      0,
+      Math.ceil((lockExpiresAt.getTime() - Date.now()) / 1000),
+    );
+
+    throw new AuthError({
+      code: retryAfterSeconds > 0 ? "OTP_LOCKED" : "OTP_MAX_ATTEMPTS",
+      message: "Demasiados intentos fallidos",
+      status: 429,
+      remainingAttempts: 0,
+      retryAfterSeconds,
+      lockedUntil: lockExpiresAt.toISOString(),
+    });
+  }
+
+  if (codeRecord.expiresAt <= new Date()) {
+    throw new AuthError({
+      code: "OTP_EXPIRED",
+      message: "El código ha expirado",
+      status: 410,
+    });
+  }
+
+  if (!assertOtpMatches(token, codeRecord.codeHash)) {
+    const nextAttempts = currentAttempts + 1;
+    await prisma.verificationCode.update({
+      where: { id: codeRecord.id },
+      data: { attempts: nextAttempts },
+    });
+
+    const maxedOut = nextAttempts >= MAX_OTP_ATTEMPTS;
+    const lockExpiresAt = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
+
+    throw new AuthError({
+      code: maxedOut ? "OTP_MAX_ATTEMPTS" : "OTP_INVALID",
+      message: maxedOut ? "Demasiados intentos fallidos" : invalidMessage,
+      status: maxedOut ? 429 : 400,
+      remainingAttempts: Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts),
+      retryAfterSeconds: maxedOut ? LOCKOUT_MINUTES * 60 : undefined,
+      lockedUntil: maxedOut ? lockExpiresAt.toISOString() : undefined,
+    });
+  }
+
+  if (consume) {
+    const consumed = await prisma.verificationCode.updateMany({
+      where: { id: codeRecord.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count === 0) {
+      throw new AuthError({
+        code: "OTP_EXPIRED",
+        message: expiredMessage,
+        status: 410,
+      });
+    }
+  }
+
+  return codeRecord;
+}
+
 export async function cleanupUnverifiedUsers(): Promise<number> {
   const cutoff = new Date(Date.now() - UNVERIFIED_CLEANUP_MINUTES * 60 * 1000);
 
@@ -116,8 +234,6 @@ export async function registerUser({
   const normalizedUsername = username.trim();
   validateUsername(normalizedUsername);
 
-  await cleanupUnverifiedUsers();
-
   const [emailTaken, usernameTaken] = await Promise.all([
     prisma.user.findUnique({ where: { email: normalizedEmail } }),
     prisma.user.findUnique({ where: { username: normalizedUsername } }),
@@ -158,7 +274,7 @@ export async function registerUser({
     await tx.verificationCode.create({
       data: {
         userId: created.id,
-        purpose: "EMAIL_VERIFY",
+        purpose: EMAIL_VERIFY_PURPOSE,
         codeHash,
         attempts: 0,
         expiresAt,
@@ -216,98 +332,33 @@ export async function verifyRegistrationOtp({
 
   if (user.isEmailVerified) {
     throw new AuthError({
-      code: "EMAIL_NOT_VERIFIED",
+      code: "ALREADY_VERIFIED",
       message: "La cuenta ya está verificada",
       status: 400,
     });
   }
 
-  const codeRecord = await prisma.verificationCode.findFirst({
-    where: {
-      userId: user.id,
-      purpose: "EMAIL_VERIFY",
-      consumedAt: null,
-    },
-    orderBy: { createdAt: "desc" },
+  const codeRecord = await validateAndConsumeOtp({
+    userId: user.id,
+    purpose: EMAIL_VERIFY_PURPOSE,
+    token: code,
+    consume: false,
   });
 
-  if (!codeRecord) {
+  const consumed = await prisma.verificationCode.updateMany({
+    where: { id: codeRecord.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+
+  if (consumed.count === 0) {
     throw new AuthError({
       code: "OTP_EXPIRED",
-      message: "El código ha expirado o no existe",
+      message: "El código ya fue utilizado o expiró",
       status: 410,
-    });
-  }
-
-  const currentAttempts = codeRecord.attempts ?? 0;
-  if (currentAttempts >= MAX_OTP_ATTEMPTS) {
-    const lockExpiresAt = new Date(
-      new Date(codeRecord.createdAt).getTime() + LOCKOUT_MINUTES * 60 * 1000,
-    );
-    const retryAfterSeconds = Math.max(
-      0,
-      Math.ceil((lockExpiresAt.getTime() - Date.now()) / 1000),
-    );
-
-    if (retryAfterSeconds > 0) {
-      throw new AuthError({
-        code: "OTP_LOCKED",
-        message: "Demasiados intentos fallidos",
-        status: 429,
-        retryAfterSeconds,
-        lockedUntil: lockExpiresAt.toISOString(),
-      });
-    }
-  }
-
-  if (codeRecord.expiresAt <= new Date()) {
-    throw new AuthError({
-      code: "OTP_EXPIRED",
-      message: "El código ha expirado",
-      status: 410,
-    });
-  }
-
-  const candidateHash = hashOtpCode(code.trim());
-  const valid =
-    candidateHash.length === codeRecord.codeHash.length &&
-    crypto.timingSafeEqual(
-      Buffer.from(candidateHash),
-      Buffer.from(codeRecord.codeHash),
-    );
-
-  if (!valid) {
-    const nextAttempts = currentAttempts + 1;
-    await prisma.verificationCode.update({
-      where: { id: codeRecord.id },
-      data: { attempts: nextAttempts },
-    });
-
-    if (nextAttempts >= MAX_OTP_ATTEMPTS) {
-      const lockExpiresAt = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
-      throw new AuthError({
-        code: "OTP_MAX_ATTEMPTS",
-        message: "Demasiados intentos fallidos",
-        status: 429,
-        remainingAttempts: 0,
-        retryAfterSeconds: LOCKOUT_MINUTES * 60,
-        lockedUntil: lockExpiresAt.toISOString(),
-      });
-    }
-
-    throw new AuthError({
-      code: "OTP_INVALID",
-      message: "Código inválido",
-      remainingAttempts: Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts),
-      status: 400,
     });
   }
 
   await prisma.$transaction([
-    prisma.verificationCode.update({
-      where: { id: codeRecord.id },
-      data: { consumedAt: new Date() },
-    }),
     prisma.user.update({
       where: { id: user.id },
       data: { isEmailVerified: true },
@@ -349,7 +400,7 @@ export async function resendRegistrationOtp({
 
   if (user.isEmailVerified) {
     throw new AuthError({
-      code: "EMAIL_NOT_VERIFIED",
+      code: "ALREADY_VERIFIED",
       message: "La cuenta ya está verificada",
       status: 400,
     });
@@ -363,7 +414,7 @@ export async function resendRegistrationOtp({
     prisma.verificationCode.updateMany({
       where: {
         userId: user.id,
-        purpose: "EMAIL_VERIFY",
+        purpose: EMAIL_VERIFY_PURPOSE,
         consumedAt: null,
       },
       data: { consumedAt: new Date() },
@@ -371,7 +422,7 @@ export async function resendRegistrationOtp({
     prisma.verificationCode.create({
       data: {
         userId: user.id,
-        purpose: "EMAIL_VERIFY",
+        purpose: EMAIL_VERIFY_PURPOSE,
         codeHash,
         attempts: 0,
         expiresAt,
@@ -410,7 +461,7 @@ export async function cancelRegistrationOtp({
       prisma.verificationCode.updateMany({
         where: {
           userId: user.id,
-          purpose: "EMAIL_VERIFY",
+          purpose: EMAIL_VERIFY_PURPOSE,
           consumedAt: null,
         },
         data: { consumedAt: new Date() },
@@ -422,6 +473,153 @@ export async function cancelRegistrationOtp({
   }
 
   return { ok: true };
+}
+
+export async function requestEmailVerificationToken({
+  userId,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  if (user.isEmailVerified) {
+    throw new AuthError({
+      code: "ALREADY_VERIFIED",
+      message: "Tu correo ya está verificado.",
+      status: 400,
+    });
+  }
+
+  const otp = generateOtpCode();
+  const codeHash = hashOtpCode(otp);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  const createdCode = await prisma.$transaction(async (tx) => {
+    await tx.verificationCode.updateMany({
+      where: {
+        userId,
+        purpose: EMAIL_VERIFY_PURPOSE,
+        consumedAt: null,
+      },
+      data: { consumedAt: new Date() },
+    });
+
+    const record = await tx.verificationCode.create({
+      data: {
+        userId,
+        purpose: EMAIL_VERIFY_PURPOSE,
+        codeHash,
+        attempts: 0,
+        expiresAt,
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        userId,
+        action: "email_verification_otp_requested",
+        ipAddress,
+        userAgent,
+      },
+    });
+
+    return record;
+  });
+
+  try {
+    await sendRegistrationCodeEmail(user.email, otp);
+  } catch (mailErr) {
+    console.error("Error sending email verification OTP:", mailErr);
+    await prisma.verificationCode
+      .updateMany({
+        where: { id: createdCode.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      })
+      .catch(() => undefined);
+
+    throw new AuthError({
+      code: "INTERNAL_ERROR",
+      message: "No se pudo enviar el código de verificación.",
+      status: 502,
+    });
+  }
+
+  return { ok: true, email: user.email };
+}
+
+export async function verifyEmailVerificationToken({
+  userId,
+  token,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  token: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  if (user.isEmailVerified) {
+    return { ok: true, isEmailVerified: true };
+  }
+
+  const codeRecord = await validateAndConsumeOtp({
+    userId,
+    purpose: EMAIL_VERIFY_PURPOSE,
+    token,
+    consume: false,
+    expiredMessage: "El código ha expirado o no existe.",
+    invalidMessage: "Código de verificación inválido.",
+  });
+
+  const consumed = await prisma.verificationCode.updateMany({
+    where: { id: codeRecord.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+
+  if (consumed.count === 0) {
+    throw new AuthError({
+      code: "OTP_EXPIRED",
+      message: "El código ya fue utilizado o expiró.",
+      status: 410,
+    });
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { isEmailVerified: true },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "email_verified",
+        ipAddress,
+        userAgent,
+      },
+    }),
+  ]);
+
+  return { ok: true, isEmailVerified: true };
 }
 
 export async function authenticateUser({
@@ -445,7 +643,6 @@ export async function authenticateUser({
   });
 
   if (!user) {
-    await new Promise((r) => setTimeout(r, 300));
     throw new AuthError({
       code: "INVALID_CREDENTIALS",
       message: "Credenciales inválidas",
@@ -551,13 +748,20 @@ export async function createAuthSession({
   ipAddress?: string | null;
 }) {
   const { token, tokenHash } = generateSessionToken();
-  const expiresAt = new Date(
-    Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
-  );
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-  await prisma.$transaction([
+  const [createdSession] = await prisma.$transaction([
     prisma.session.create({
-      data: { userId, tokenHash, deviceAgent, ipAddress, expiresAt },
+      data: {
+        userId,
+        tokenHash,
+        deviceAgent,
+        ipAddress,
+        lastUsedAt: now,
+        revokedAt: null,
+        expiresAt,
+      },
     }),
     prisma.activityLog.create({
       data: {
@@ -569,7 +773,7 @@ export async function createAuthSession({
     }),
   ]);
 
-  return { token, userId, expiresAt };
+  return { token, sessionId: createdSession.id, userId, expiresAt };
 }
 
 export function getClientMeta(req: Request): {
@@ -585,49 +789,92 @@ export function getClientMeta(req: Request): {
   return { ipAddress: ip, userAgent: ua };
 }
 
-/**
- * Lista las sesiones activas de un usuario con metadatos de dispositivo.
- */
-export async function getUserSessions(userId: string) {
+export async function getUserSessions(
+  userId: string,
+  currentSessionId?: string,
+) {
+  const now = new Date();
   const sessions = await prisma.session.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
+    where: {
+      userId,
+      revokedAt: null,
+      expiresAt: { gt: now },
+    },
+    orderBy: { lastUsedAt: "desc" },
   });
 
   return sessions.map((s) => ({
     id: s.id,
     deviceAgent: s.deviceAgent ?? "Dispositivo desconocido",
     ipAddress: s.ipAddress ?? "IP desconocida",
+    lastUsedAt: s.lastUsedAt,
     expiresAt: s.expiresAt,
     createdAt: s.createdAt,
-    isCurrent: false, // Se marca desde el caller con el token actual
+    isCurrent: Boolean(currentSessionId && s.id === currentSessionId),
   }));
 }
 
-/**
- * Revoca (elimina) una sesión específica por su ID.
- */
-export async function revokeSession(sessionId: string, userId: string) {
-  await prisma.session.delete({
-    where: { id: sessionId },
+export async function revokeSession(
+  sessionId: string,
+  userId: string,
+  meta?: { ipAddress?: string | null; userAgent?: string | null },
+) {
+  const now = new Date();
+  const result = await prisma.session.updateMany({
+    where: { id: sessionId, userId, revokedAt: null },
+    data: { revokedAt: now },
   });
-}
 
-/**
- * Revoca todas las sesiones de un usuario excepto una (la actual).
- */
-export async function revokeAllOtherSessions(userId: string, keepSessionId: string) {
-  await prisma.session.deleteMany({
-    where: {
+  if (result.count === 0) {
+    throw new AuthError({
+      code: "SESSION_NOT_FOUND",
+      message: "Sesión no encontrada o ya cerrada",
+      status: 404,
+    });
+  }
+
+  await prisma.activityLog.create({
+    data: {
       userId,
-      id: { not: keepSessionId },
+      action: "session_revoked",
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      metadata: { revokedSessionId: sessionId } satisfies Prisma.InputJsonValue,
     },
   });
 }
 
-/**
- * Cambia el nombre de usuario tras verificar la contraseña actual.
- */
+export async function revokeAllOtherSessions(
+  userId: string,
+  keepSessionId: string,
+  meta?: { ipAddress?: string | null; userAgent?: string | null },
+) {
+  const now = new Date();
+  const result = await prisma.session.updateMany({
+    where: {
+      userId,
+      revokedAt: null,
+      id: { not: keepSessionId },
+    },
+    data: { revokedAt: now },
+  });
+
+  await prisma.activityLog.create({
+    data: {
+      userId,
+      action: "sessions_revoked_others",
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      metadata: {
+        keptSessionId: keepSessionId,
+        revokedCount: result.count,
+      } satisfies Prisma.InputJsonValue,
+    },
+  });
+
+  return { revokedCount: result.count };
+}
+
 export async function updateUsername({
   userId,
   currentPassword,
@@ -641,18 +888,34 @@ export async function updateUsername({
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
-    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
   }
 
   const valid = await verifyPassword(currentPassword, user.passwordHash);
   if (!valid) {
-    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
+    throw new AuthError({
+      code: "INVALID_CREDENTIALS",
+      message: "Contraseña actual incorrecta",
+      status: 401,
+    });
   }
 
-  const usernameTaken = await prisma.user.findUnique({ where: { username: newUsername } });
+  const usernameTaken = await prisma.user.findUnique({
+    where: { username: newUsername },
+  });
   if (usernameTaken && usernameTaken.id !== userId) {
-    throw new AuthError({ code: "USERNAME_TAKEN", message: "El nombre de usuario ya está en uso", status: 409 });
+    throw new AuthError({
+      code: "USERNAME_TAKEN",
+      message: "El nombre de usuario ya está en uso",
+      status: 409,
+    });
   }
+
+  const previousUsername = user.username;
 
   await prisma.user.update({
     where: { id: userId },
@@ -660,15 +923,396 @@ export async function updateUsername({
   });
 
   await prisma.activityLog.create({
-    data: { userId, action: "username_changed", ipAddress: undefined, userAgent: undefined },
+    data: {
+      userId,
+      action: "username_changed",
+      metadata: {
+        from: previousUsername,
+        to: newUsername,
+      } satisfies Prisma.InputJsonValue,
+    },
   });
 
   return { username: newUsername };
 }
 
-/**
- * Cambia la contraseña tras verificar la actual.
- */
+export async function requestEmailChangeToken({
+  userId,
+  currentPassword,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  currentPassword: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({
+      code: "INVALID_CREDENTIALS",
+      message: "Contraseña actual incorrecta",
+      status: 401,
+    });
+  }
+
+  const otp = generateOtpCode();
+  const codeHash = hashOtpCode(otp);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  await prisma.$transaction([
+    prisma.verificationCode.updateMany({
+      where: {
+        userId,
+        purpose: EMAIL_CHANGE_PURPOSE,
+        consumedAt: null,
+      },
+      data: { consumedAt: new Date() },
+    }),
+    prisma.verificationCode.create({
+      data: {
+        userId,
+        purpose: EMAIL_CHANGE_PURPOSE,
+        codeHash,
+        attempts: 0,
+        expiresAt,
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "email_change_otp_requested",
+        ipAddress,
+        userAgent,
+      },
+    }),
+  ]);
+
+  try {
+    await sendRegistrationCodeEmail(user.email, otp);
+  } catch (mailErr) {
+    console.error("Error sending email change OTP:", mailErr);
+    throw new AuthError({
+      code: "INTERNAL_ERROR",
+      message: "No se pudo enviar el correo de verificación",
+      status: 502,
+    });
+  }
+
+  return { ok: true, email: user.email };
+}
+
+export async function verifyEmailChangeToken({
+  userId,
+  token,
+}: {
+  userId: string;
+  token: string;
+}) {
+  await validateAndConsumeOtp({
+    userId,
+    purpose: EMAIL_CHANGE_PURPOSE,
+    token,
+    consume: false,
+    expiredMessage: "El código ha expirado o no existe",
+    invalidMessage: "Código inválido",
+  });
+
+  return { ok: true };
+}
+
+export async function confirmEmailChange({
+  userId,
+  newEmail,
+  token,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  newEmail: string;
+  token: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const normalizedEmail = newEmail.trim().toLowerCase();
+  if (!EMAIL_REGEX.test(normalizedEmail)) {
+    throw new AuthError({
+      code: "INVALID_INPUT",
+      message: "Ingresa un correo electrónico válido",
+      status: 400,
+    });
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  if (user.email.toLowerCase() === normalizedEmail) {
+    throw new AuthError({
+      code: "EMAIL_TAKEN",
+      message: "El nuevo correo debe ser diferente al actual",
+      status: 400,
+    });
+  }
+
+  const emailTaken = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+  });
+  if (emailTaken && emailTaken.id !== userId) {
+    throw new AuthError({
+      code: "EMAIL_TAKEN",
+      message: "El correo ya está registrado",
+      status: 409,
+    });
+  }
+
+  const codeRecord = await validateAndConsumeOtp({
+    userId,
+    purpose: EMAIL_CHANGE_PURPOSE,
+    token,
+    consume: false,
+    expiredMessage: "El código ha expirado o no existe",
+    invalidMessage: "Código inválido",
+  });
+
+  const consumed = await prisma.verificationCode.updateMany({
+    where: { id: codeRecord.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+
+  if (consumed.count === 0) {
+    throw new AuthError({
+      code: "OTP_EXPIRED",
+      message: "El código ya fue utilizado o expiró",
+      status: 410,
+    });
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        email: normalizedEmail,
+        isEmailVerified: false,
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "email_changed",
+        ipAddress,
+        userAgent,
+        metadata: {
+          from: user.email,
+          to: normalizedEmail,
+        } satisfies Prisma.InputJsonValue,
+      },
+    }),
+  ]);
+
+  return { email: normalizedEmail, isEmailVerified: false };
+}
+
+export async function requestPasswordChangeToken({
+  userId,
+  currentPassword,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  currentPassword: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({
+      code: "INVALID_CREDENTIALS",
+      message: "Contraseña actual incorrecta",
+      status: 401,
+    });
+  }
+
+  const otp = generateOtpCode();
+  const codeHash = hashOtpCode(otp);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  await prisma.$transaction([
+    prisma.verificationCode.updateMany({
+      where: {
+        userId,
+        purpose: PASSWORD_CHANGE_PURPOSE,
+        consumedAt: null,
+      },
+      data: { consumedAt: new Date() },
+    }),
+    prisma.verificationCode.create({
+      data: {
+        userId,
+        purpose: PASSWORD_CHANGE_PURPOSE,
+        codeHash,
+        attempts: 0,
+        expiresAt,
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "password_change_otp_requested",
+        ipAddress,
+        userAgent,
+      },
+    }),
+  ]);
+
+  try {
+    await sendRegistrationCodeEmail(user.email, otp);
+  } catch (mailErr) {
+    console.error("Error sending password change OTP:", mailErr);
+    throw new AuthError({
+      code: "INTERNAL_ERROR",
+      message: "No se pudo enviar el correo de verificación",
+      status: 502,
+    });
+  }
+
+  return { ok: true, email: user.email };
+}
+
+export async function verifyPasswordChangeToken({
+  userId,
+  token,
+}: {
+  userId: string;
+  token: string;
+}) {
+  await validateAndConsumeOtp({
+    userId,
+    purpose: PASSWORD_CHANGE_PURPOSE,
+    token,
+    consume: false,
+    expiredMessage: "El código ha expirado o no existe",
+    invalidMessage: "Código inválido",
+  });
+
+  return { ok: true };
+}
+
+export async function confirmPasswordChange({
+  userId,
+  newPassword,
+  token,
+  keepSessionId,
+  ipAddress,
+  userAgent,
+}: {
+  userId: string;
+  newPassword: string;
+  token: string;
+  keepSessionId?: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  if (newPassword.length < 8) {
+    throw new AuthError({
+      code: "INVALID_INPUT",
+      message: "La nueva contraseña debe tener al menos 8 caracteres",
+      status: 400,
+    });
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  const isSameAsCurrent = await verifyPassword(newPassword, user.passwordHash);
+  if (isSameAsCurrent) {
+    throw new AuthError({
+      code: "INVALID_INPUT",
+      message: "La nueva contraseña debe ser diferente a la actual",
+      status: 400,
+    });
+  }
+
+  const codeRecord = await validateAndConsumeOtp({
+    userId,
+    purpose: PASSWORD_CHANGE_PURPOSE,
+    token,
+    consume: false,
+    expiredMessage: "El código ha expirado o no existe",
+    invalidMessage: "Código inválido",
+  });
+
+  const consumed = await prisma.verificationCode.updateMany({
+    where: { id: codeRecord.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+
+  if (consumed.count === 0) {
+    throw new AuthError({
+      code: "OTP_EXPIRED",
+      message: "El código ya fue utilizado o expiró",
+      status: 410,
+    });
+  }
+
+  const passwordHash = hashPassword(newPassword);
+  const now = new Date();
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    }),
+    prisma.session.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+        ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
+      },
+      data: { revokedAt: now },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "password_changed",
+        ipAddress,
+        userAgent,
+      },
+    }),
+  ]);
+
+  return { ok: true };
+}
+
 export async function changePassword({
   userId,
   currentPassword,
@@ -678,101 +1322,123 @@ export async function changePassword({
   currentPassword: string;
   newPassword: string;
 }) {
+  if (newPassword.length < 8) {
+    throw new AuthError({
+      code: "INVALID_INPUT",
+      message: "La nueva contraseña debe tener al menos 8 caracteres",
+      status: 400,
+    });
+  }
+
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
-    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
   }
 
   const valid = await verifyPassword(currentPassword, user.passwordHash);
   if (!valid) {
-    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
+    throw new AuthError({
+      code: "INVALID_CREDENTIALS",
+      message: "Contraseña actual incorrecta",
+      status: 401,
+    });
   }
 
   const passwordHash = hashPassword(newPassword);
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash },
-  });
-
-  await prisma.activityLog.create({
-    data: { userId, action: "password_changed", ipAddress: undefined, userAgent: undefined },
-  });
-
-  return { ok: true };
-}
-
-/**
- * Elimina la cuenta del usuario tras verificar contraseña y código OTP.
- * Revoca todas las sesiones y limpia datos relacionados.
- */
-export async function deleteAccount({
-  userId,
-  currentPassword,
-  otpCode,
-}: {
-  userId: string;
-  currentPassword: string;
-  otpCode: string;
-}) {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) {
-    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
-  }
-
-  const valid = await verifyPassword(currentPassword, user.passwordHash);
-  if (!valid) {
-    throw new AuthError({ code: "INVALID_CREDENTIALS", message: "Contraseña actual incorrecta", status: 401 });
-  }
-
-  // Verificar código OTP de propósito TWO_FACTOR o PASSWORD_RESET
-  const codeRecord = await prisma.verificationCode.findFirst({
-    where: {
-      userId,
-      purpose: "TWO_FACTOR",
-      consumedAt: null,
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  if (!codeRecord) {
-    throw new AuthError({ code: "OTP_EXPIRED", message: "Código de verificación no encontrado o expirado", status: 410 });
-  }
-
-  const candidateHash = hashOtpCode(otpCode.trim());
-  const validCode =
-    candidateHash.length === codeRecord.codeHash.length &&
-    crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(codeRecord.codeHash));
-
-  if (!validCode) {
-    throw new AuthError({ code: "OTP_INVALID", message: "Código inválido", status: 400 });
-  }
-
   await prisma.$transaction([
-    prisma.session.deleteMany({ where: { userId } }),
-    prisma.verificationCode.update({
-      where: { id: codeRecord.id },
-      data: { consumedAt: new Date() },
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
     }),
-    prisma.user.delete({ where: { id: userId } }),
     prisma.activityLog.create({
-      data: { userId, action: "account_deleted", ipAddress: undefined, userAgent: undefined },
+      data: {
+        userId,
+        action: "password_changed",
+      },
     }),
   ]);
 
   return { ok: true };
 }
 
-/**
- * Genera un código OTP de verificación para eliminación de cuenta (purpose TWO_FACTOR).
- */
+export async function deleteAccount({
+  userId,
+  currentPassword,
+  confirmation,
+}: {
+  userId: string;
+  currentPassword: string;
+  confirmation: string;
+}) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new AuthError({
+      code: "INVALID_CREDENTIALS",
+      message: "Contraseña actual incorrecta",
+      status: 401,
+    });
+  }
+
+  const expectedPhrase = `${user.username}/delete`;
+  if (confirmation.trim() !== expectedPhrase) {
+    throw new AuthError({
+      code: "INVALID_INPUT",
+      message: `Debes escribir exactamente "${expectedPhrase}" para confirmar.`,
+      status: 400,
+    });
+  }
+
+  const now = new Date();
+
+  await prisma.$transaction([
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "account_deleted",
+        metadata: {
+          deletedUserId: user.id,
+          email: user.email,
+          username: user.username,
+        } satisfies Prisma.InputJsonValue,
+      },
+    }),
+    prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+    prisma.verificationCode.deleteMany({
+      where: { userId },
+    }),
+    prisma.user.delete({ where: { id: userId } }),
+  ]);
+
+  return { ok: true };
+}
+
 export async function generateAccountDeletionOtp(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
-    throw new AuthError({ code: "USER_NOT_FOUND", message: "Usuario no encontrado", status: 404 });
+    throw new AuthError({
+      code: "USER_NOT_FOUND",
+      message: "Usuario no encontrado",
+      status: 404,
+    });
   }
 
-  // Invalidar códigos previos no consumidos de este propósito
   await prisma.verificationCode.updateMany({
     where: {
       userId,
@@ -786,19 +1452,29 @@ export async function generateAccountDeletionOtp(userId: string) {
   const codeHash = hashOtpCode(otp);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
 
-  await prisma.verificationCode.create({
-    data: {
-      userId,
-      purpose: "TWO_FACTOR",
-      codeHash,
-      attempts: 0,
-      expiresAt,
-    },
-  });
+  await prisma.$transaction([
+    prisma.verificationCode.create({
+      data: {
+        userId,
+        purpose: "TWO_FACTOR",
+        codeHash,
+        attempts: 0,
+        expiresAt,
+      },
+    }),
+    prisma.activityLog.create({
+      data: {
+        userId,
+        action: "account_deletion_otp_generated",
+      },
+    }),
+  ]);
 
-  await prisma.activityLog.create({
-    data: { userId, action: "account_deletion_otp_generated", ipAddress: undefined, userAgent: undefined },
-  });
+  try {
+    await sendRegistrationCodeEmail(user.email, otp);
+  } catch (mailErr) {
+    console.error("Error sending account deletion OTP:", mailErr);
+  }
 
   return { otp };
 }

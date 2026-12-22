@@ -16,6 +16,7 @@ import {
   Bookmark,
   User,
 } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import UserProfileMenu from "@/components/profile/UserProfileMenu";
 
 interface AuthUserWithAvatar {
@@ -29,6 +30,8 @@ interface AuthUserWithAvatar {
 
 const MENU_WIDTH = 276;
 const VIEWPORT_MARGIN = 16;
+const GITHUB_REPO_URL = "https://github.com/iElaeht/RemAi";
+const KOFI_URL = "https://ko-fi.com/elaehtdev";
 
 function isSafeAvatarUrl(url?: string | null): string | null {
   if (!url) return null;
@@ -63,6 +66,8 @@ export default function Navbar() {
   const profileBtnRef = useRef<HTMLButtonElement>(null);
   const mobileProfileBtnRef = useRef<HTMLButtonElement>(null);
   const activeTriggerRef = useRef<HTMLElement | null>(null);
+  const libraryRef = useRef<HTMLDivElement>(null);
+  const libraryCloseTimerRef = useRef<number | null>(null);
   const favoritesTimeoutRef = useRef<number | null>(null);
 
   const { isAuthenticated, isLoading, user, signOut } = useAuth();
@@ -73,23 +78,60 @@ export default function Navbar() {
   const customAvatarUrl = isSafeAvatarUrl(typedUser?.avatarUrl);
   const showAvatarImage = Boolean(customAvatarUrl) && !avatarLoadFailed;
 
-  useEffect(() => {
-    setAvatarLoadFailed(false);
-  }, [customAvatarUrl]);
-
-  useEffect(() => {
+  const closeAllMenus = useCallback(() => {
     setIsMenuOpen(false);
     setIsLibraryOpen(false);
     setIsProfileMenuOpen(false);
-  }, [pathname]);
+  }, []);
+
+  useEffect(() => {
+    if (!isLibraryOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (libraryRef.current?.contains(event.target as Node)) return;
+      setIsLibraryOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsLibraryOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isLibraryOpen]);
 
   useEffect(() => {
     return () => {
       if (favoritesTimeoutRef.current !== null) {
         window.clearTimeout(favoritesTimeoutRef.current);
       }
+      if (libraryCloseTimerRef.current !== null) {
+        window.clearTimeout(libraryCloseTimerRef.current);
+      }
     };
   }, []);
+
+  const openLibraryWithHover = () => {
+    if (libraryCloseTimerRef.current !== null) {
+      window.clearTimeout(libraryCloseTimerRef.current);
+      libraryCloseTimerRef.current = null;
+    }
+    setIsProfileMenuOpen(false);
+    setIsLibraryOpen(true);
+  };
+
+  const closeLibraryWithDelay = () => {
+    if (libraryCloseTimerRef.current !== null) {
+      window.clearTimeout(libraryCloseTimerRef.current);
+    }
+    libraryCloseTimerRef.current = window.setTimeout(() => {
+      setIsLibraryOpen(false);
+    }, 180);
+  };
 
   const computeMenuPosition = useCallback((btn: HTMLElement | null) => {
     const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - VIEWPORT_MARGIN * 2));
@@ -109,7 +151,7 @@ export default function Navbar() {
     );
 
     return {
-      top: Math.round(rect.bottom + 8),
+      top: Math.round(rect.bottom + 10),
       left: Math.round(clampedLeft),
       width,
     };
@@ -156,47 +198,47 @@ export default function Navbar() {
 
   const theme = isManhwa
     ? {
-        navBg: "bg-[#170a0d]/95",
+        navBg: "bg-[#170a0d]/90",
         border: "border-red-500/15",
         accentText: "text-red-400",
         hoverText: "hover:text-red-300",
-        activeLink: "text-red-300 font-medium",
-        dropdownBg: "bg-[#1f0c11]",
+        activePill: "bg-red-500/10 text-red-200 ring-1 ring-red-500/20",
+        dropdownBg: "bg-[#190c10]/95",
       }
     : isManga
     ? {
-        navBg: "bg-[#140b15]/95",
+        navBg: "bg-[#140b15]/90",
         border: "border-pink-500/15",
         accentText: "text-pink-400",
         hoverText: "hover:text-pink-300",
-        activeLink: "text-pink-300 font-medium",
-        dropdownBg: "bg-[#1d0f20]",
-      }
-    : isSettings
-    ? {
-        navBg: "bg-[#0c101d]/95",
-        border: "border-white/10",
-        accentText: "text-sky-400",
-        hoverText: "hover:text-white",
-        activeLink: "text-sky-400 font-medium",
-        dropdownBg: "bg-[#0c101d]",
+        activePill: "bg-pink-500/10 text-pink-200 ring-1 ring-pink-500/20",
+        dropdownBg: "bg-[#170d19]/95",
       }
     : isDiscover
     ? {
-        navBg: "bg-[#100d1c]/95",
+        navBg: "bg-[#100d1c]/90",
         border: "border-violet-500/15",
         accentText: "text-violet-400",
         hoverText: "hover:text-violet-300",
-        activeLink: "text-violet-300 font-medium",
-        dropdownBg: "bg-[#18132d]",
+        activePill: "bg-violet-500/10 text-violet-200 ring-1 ring-violet-500/20",
+        dropdownBg: "bg-[#151126]/95",
       }
-    : {
-        navBg: "bg-[#0c101d]/95",
+    : isSettings
+    ? {
+        navBg: "bg-[#0c101d]/90",
         border: "border-white/10",
         accentText: "text-sky-400",
         hoverText: "hover:text-white",
-        activeLink: "text-sky-400 font-medium",
-        dropdownBg: "bg-[#0c101d]",
+        activePill: "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
+        dropdownBg: "bg-[#0f1422]/95",
+      }
+    : {
+        navBg: "bg-[#0c101d]/90",
+        border: "border-white/10",
+        accentText: "text-sky-400",
+        hoverText: "hover:text-white",
+        activePill: "bg-sky-500/10 text-sky-200 ring-1 ring-sky-500/20",
+        dropdownBg: "bg-[#0f1422]/95",
       };
 
   const LibraryIcon = isActive("/manhwas") ? Book : BookOpen;
@@ -212,7 +254,7 @@ export default function Navbar() {
         setFavoritesMobileMsg(false);
       }, 3500);
     } else {
-      setIsMenuOpen(false);
+      closeAllMenus();
     }
   };
 
@@ -220,12 +262,13 @@ export default function Navbar() {
     if (showAvatarImage && customAvatarUrl) {
       return (
         <img
+          key={customAvatarUrl}
           src={customAvatarUrl}
           alt={typedUser?.username || "Avatar"}
           onError={() => setAvatarLoadFailed(true)}
           className={`${
             compact ? "h-6 w-6" : "h-7 w-7"
-          } shrink-0 rounded-full object-cover ring-1 ring-white/20`}
+          } shrink-0 rounded-full object-cover ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-105`}
         />
       );
     }
@@ -239,43 +282,61 @@ export default function Navbar() {
   };
 
   const navItemClass = (active: boolean) =>
-    `inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm leading-none transition-colors ${
-      active ? theme.activeLink : `text-neutral-400 ${theme.hoverText}`
+    `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm leading-none transition-all duration-200 ${
+      active
+        ? theme.activePill
+        : `text-neutral-400 hover:bg-white/[0.04] ${theme.hoverText}`
     }`;
 
   return (
     <nav
       aria-label="Navegación principal"
-      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-md transition-colors duration-300`}
+      style={{ "--app-navbar-h": "4rem" } as React.CSSProperties}
+      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-xl transition-colors duration-300`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
         {/* Izquierda: Logo + Links */}
-        <div className="flex min-w-0 items-center gap-6 lg:gap-8">
+        <div className="flex min-w-0 items-center gap-5 lg:gap-7">
           <button
             type="button"
-            onClick={() => router.push("/")}
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center whitespace-nowrap text-lg font-bold leading-none tracking-tight text-white sm:text-xl"
+            onClick={() => {
+              closeAllMenus();
+              router.push("/");
+            }}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap text-lg font-bold leading-none tracking-tight text-white transition-opacity hover:opacity-90 sm:text-xl"
           >
             Mangas<span className={theme.accentText}>Rem</span>
           </button>
 
-          <div className="hidden items-center gap-5 md:flex lg:gap-6">
-            <Link href="/discover" className={navItemClass(isActive("/discover"))}>
+          <div className="hidden items-center gap-1 md:flex lg:gap-1.5">
+            <Link
+              href="/discover"
+              onClick={closeAllMenus}
+              className={navItemClass(isActive("/discover"))}
+            >
               <Compass size={15} />
               <span>Inicio</span>
             </Link>
 
+            {/* Biblioteca con puente invisible + animación suave */}
             <div
-              className="relative flex h-10 items-center"
-              onMouseEnter={() => setIsLibraryOpen(true)}
-              onMouseLeave={() => setIsLibraryOpen(false)}
+              ref={libraryRef}
+              className="relative flex h-9 items-center"
+              onMouseEnter={openLibraryWithHover}
+              onMouseLeave={closeLibraryWithDelay}
             >
               <button
                 type="button"
                 aria-expanded={isLibraryOpen}
-                onClick={() => setIsLibraryOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setIsProfileMenuOpen(false);
+                  setIsLibraryOpen((prev) => !prev);
+                }}
                 className={`${navItemClass(
-                  pathname.includes("/mangas") || pathname.includes("/manhwas"),
+                  isLibraryOpen ||
+                    pathname.includes("/mangas") ||
+                    pathname.includes("/manhwas"),
                 )} cursor-pointer`}
               >
                 <LibraryIcon size={15} />
@@ -288,74 +349,119 @@ export default function Navbar() {
                 />
               </button>
 
-              {isLibraryOpen && (
+              <div
+                className={`absolute left-0 top-full z-50 w-56 origin-top-left pt-2 transition-all duration-200 ${
+                  isLibraryOpen
+                    ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+                    : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"
+                }`}
+              >
                 <div
                   role="menu"
-                  className={`absolute left-0 top-full mt-1 flex w-44 flex-col rounded-xl border ${theme.border} ${theme.dropdownBg} py-1.5 shadow-2xl`}
+                  className={`flex flex-col gap-1 rounded-2xl border ${theme.border} ${theme.dropdownBg} p-1.5 shadow-2xl backdrop-blur-xl`}
                 >
                   <Link
                     href="/mangas"
-                    onClick={() => setIsLibraryOpen(false)}
-                    className={`flex items-center gap-2.5 px-4 py-2 text-sm transition-colors ${
+                    role="menuitem"
+                    onClick={closeAllMenus}
+                    className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 ${
                       isActive("/mangas")
-                        ? "bg-pink-500/10 font-medium text-pink-300"
-                        : "text-neutral-400 hover:bg-white/5 hover:text-white"
+                        ? "bg-pink-500/15 text-pink-200 ring-1 ring-pink-500/20"
+                        : "text-neutral-300 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
-                    <BookOpen size={15} />
-                    <span>Mangas</span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-500/10 text-pink-400 transition-transform duration-150 group-hover:scale-105">
+                      <BookOpen size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-medium leading-tight">Mangas</p>
+                      <p className="truncate text-[11px] text-neutral-500">
+                        Catálogo japonés
+                      </p>
+                    </div>
                   </Link>
+
                   <Link
                     href="/manhwas"
-                    onClick={() => setIsLibraryOpen(false)}
-                    className={`flex items-center gap-2.5 px-4 py-2 text-sm transition-colors ${
+                    role="menuitem"
+                    onClick={closeAllMenus}
+                    className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 ${
                       isActive("/manhwas")
-                        ? "bg-red-500/10 font-medium text-red-300"
-                        : "text-neutral-400 hover:bg-white/5 hover:text-white"
+                        ? "bg-red-500/15 text-red-200 ring-1 ring-red-500/20"
+                        : "text-neutral-300 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
-                    <Book size={15} />
-                    <span>Manhwas</span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/10 text-red-400 transition-transform duration-150 group-hover:scale-105">
+                      <Book size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-medium leading-tight">Manhwas</p>
+                      <p className="truncate text-[11px] text-neutral-500">
+                        Webtoons y cómics
+                      </p>
+                    </div>
                   </Link>
                 </div>
-              )}
+              </div>
             </div>
 
             {isSignedIn ? (
-              <Link href="/favorites" className={navItemClass(isActive("/favorites"))}>
+              <Link
+                href="/favorites"
+                onClick={closeAllMenus}
+                className={navItemClass(isActive("/favorites"))}
+              >
                 <Bookmark size={15} />
                 <span>Favoritos</span>
               </Link>
             ) : (
-              <div className="group/fav relative flex h-10 items-center">
-                <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap text-sm leading-none text-neutral-600">
+              <div className="group/fav relative flex h-9 items-center">
+                <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm leading-none text-neutral-600">
                   <Bookmark size={15} />
                   <span>Favoritos</span>
                 </span>
-                <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden whitespace-nowrap rounded-md border border-white/10 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-300 shadow-xl group-hover/fav:flex">
+                <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-neutral-900/95 px-3 py-1.5 text-xs text-neutral-300 shadow-xl backdrop-blur-md group-hover/fav:flex">
                   Inicia sesión para ver tus favoritos
                 </div>
               </div>
             )}
 
-            <Link href="/feedback" className={navItemClass(isActive("/feedback"))}>
+            <Link
+              href="/feedback"
+              onClick={closeAllMenus}
+              className={navItemClass(isActive("/feedback"))}
+            >
               <MessageSquareCode size={15} />
               <span>Reportes</span>
             </Link>
           </div>
         </div>
 
-        {/* Derecha: Apóyanos + Trigger inteligente de 2 fases */}
-        <div className="hidden shrink-0 items-center gap-5 md:flex">
+        {/* Derecha: Solo íconos GitHub + Ko-fi + Trigger de perfil */}
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
           <a
-            href="https://ko-fi.com/tu-usuario"
+            href={GITHUB_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm leading-none text-neutral-400 transition-colors hover:text-pink-400"
+            aria-label="Repositorio en GitHub de RemAi"
+            title="GitHub · RemAi"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all duration-200 hover:bg-white/[0.06] hover:text-white"
           >
-            <Heart size={15} />
-            <span className="hidden lg:inline">Apóyanos</span>
+            <FaGithub size={17} aria-hidden="true" />
           </a>
+
+          <a
+            href={KOFI_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Apóyanos en Ko-fi"
+            title="Apóyanos en Ko-fi"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all duration-200 hover:bg-pink-500/10 hover:text-pink-300"
+          >
+            <Heart size={17} aria-hidden="true" />
+          </a>
+
+          <span className="mx-1 h-4 w-px bg-white/10" aria-hidden="true" />
 
           {isLoaded &&
             (isSignedIn ? (
@@ -363,7 +469,9 @@ export default function Navbar() {
                 ref={profileBtnRef}
                 type="button"
                 onClick={() => toggleProfileMenuFrom(profileBtnRef.current)}
-                className="group inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap text-sm leading-none text-neutral-200 transition-colors hover:text-white"
+                className={`group inline-flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2 text-sm leading-none text-neutral-200 transition-all duration-200 hover:bg-white/[0.05] hover:text-white ${
+                  isProfileMenuOpen ? "bg-white/[0.06] text-white" : ""
+                }`}
                 aria-label="Abrir menú de perfil"
                 aria-expanded={isProfileMenuOpen}
               >
@@ -373,17 +481,19 @@ export default function Navbar() {
                 </span>
               </button>
             ) : (
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap text-sm font-medium leading-none text-neutral-200 transition-colors hover:text-white"
+                  onClick={closeAllMenus}
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium leading-none text-neutral-200 transition-colors hover:bg-white/[0.05] hover:text-white"
                 >
-                  <User size={18} className={theme.accentText} />
+                  <User size={16} className={theme.accentText} />
                   <span>Ingresar</span>
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex h-10 items-center whitespace-nowrap text-sm font-medium leading-none text-neutral-400 transition-colors hover:text-white"
+                  onClick={closeAllMenus}
+                  className="inline-flex h-9 items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium leading-none text-neutral-400 transition-colors hover:bg-white/[0.05] hover:text-white"
                 >
                   Unirse
                 </Link>
@@ -392,13 +502,13 @@ export default function Navbar() {
         </div>
 
         {/* Controles Mobile */}
-        <div className="flex shrink-0 items-center gap-3 md:hidden">
+        <div className="flex shrink-0 items-center gap-2 md:hidden">
           {isLoaded && isSignedIn && (
             <button
               ref={mobileProfileBtnRef}
               type="button"
               onClick={() => toggleProfileMenuFrom(mobileProfileBtnRef.current)}
-              className="group inline-flex h-10 cursor-pointer items-center justify-center p-1 text-neutral-200 transition-colors hover:text-white"
+              className="group inline-flex h-9 cursor-pointer items-center justify-center rounded-lg p-1.5 text-neutral-200 transition-colors hover:bg-white/[0.05] hover:text-white"
               aria-label="Abrir menú de perfil"
               aria-expanded={isProfileMenuOpen}
             >
@@ -408,14 +518,14 @@ export default function Navbar() {
 
           <button
             type="button"
-            className="inline-flex h-10 cursor-pointer items-center justify-center p-1 text-neutral-300 hover:text-white"
+            className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg p-1.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white"
             onClick={() => {
               setIsProfileMenuOpen(false);
               setIsMenuOpen((prev) => !prev);
             }}
             aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
           >
-            {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
+            {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
       </div>
@@ -423,13 +533,13 @@ export default function Navbar() {
       {/* Drawer Mobile */}
       {isMenuOpen && (
         <div
-          className={`flex flex-col gap-4 border-t ${theme.border} ${theme.navBg} px-5 py-5 md:hidden`}
+          className={`flex flex-col gap-3 border-t ${theme.border} ${theme.navBg} px-5 py-5 backdrop-blur-xl md:hidden`}
         >
           <Link
             href="/discover"
-            onClick={() => setIsMenuOpen(false)}
-            className={`flex items-center gap-3 py-1 text-sm font-medium ${
-              isActive("/discover") ? theme.accentText : "text-neutral-300"
+            onClick={closeAllMenus}
+            className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
+              isActive("/discover") ? theme.activePill : "text-neutral-300 hover:bg-white/5"
             }`}
           >
             <Compass size={17} />
@@ -440,7 +550,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setIsMobileLibraryOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between py-1 text-left text-sm font-medium text-neutral-300 hover:text-white"
+              className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm font-medium text-neutral-300 transition-colors hover:bg-white/5 hover:text-white"
             >
               <span className="flex items-center gap-3">
                 <LibraryIcon size={17} className={theme.accentText} />
@@ -455,17 +565,17 @@ export default function Navbar() {
             </button>
 
             {isMobileLibraryOpen && (
-              <div className="mt-2 flex flex-col gap-2.5 border-l border-white/10 pl-7">
+              <div className="mt-1.5 flex flex-col gap-1 border-l border-white/10 pl-6">
                 <Link
                   href="/mangas"
                   onClick={() => {
-                    setIsMenuOpen(false);
+                    closeAllMenus();
                     setIsMobileLibraryOpen(false);
                   }}
-                  className={`flex items-center gap-2.5 py-1 text-sm ${
+                  className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors ${
                     isActive("/mangas")
-                      ? "font-semibold text-pink-300"
-                      : "text-neutral-400 hover:text-white"
+                      ? "bg-pink-500/10 font-semibold text-pink-300"
+                      : "text-neutral-400 hover:bg-white/5 hover:text-white"
                   }`}
                 >
                   <BookOpen size={15} />
@@ -474,13 +584,13 @@ export default function Navbar() {
                 <Link
                   href="/manhwas"
                   onClick={() => {
-                    setIsMenuOpen(false);
+                    closeAllMenus();
                     setIsMobileLibraryOpen(false);
                   }}
-                  className={`flex items-center gap-2.5 py-1 text-sm ${
+                  className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors ${
                     isActive("/manhwas")
-                      ? "font-semibold text-red-300"
-                      : "text-neutral-400 hover:text-white"
+                      ? "bg-red-500/10 font-semibold text-red-300"
+                      : "text-neutral-400 hover:bg-white/5 hover:text-white"
                   }`}
                 >
                   <Book size={15} />
@@ -494,12 +604,12 @@ export default function Navbar() {
             <Link
               href={isSignedIn ? "/favorites" : "/login"}
               onClick={handleMobileFavoritesClick}
-              className={`flex items-center gap-3 py-1 text-sm font-medium ${
+              className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
                 !isSignedIn
                   ? "cursor-not-allowed text-neutral-600"
                   : isActive("/favorites")
-                  ? theme.accentText
-                  : "text-neutral-300"
+                  ? theme.activePill
+                  : "text-neutral-300 hover:bg-white/5"
               }`}
             >
               <Bookmark size={17} />
@@ -514,31 +624,44 @@ export default function Navbar() {
 
           <Link
             href="/feedback"
-            onClick={() => setIsMenuOpen(false)}
-            className={`flex items-center gap-3 py-1 text-sm font-medium ${
-              isActive("/feedback") ? theme.accentText : "text-neutral-300"
+            onClick={closeAllMenus}
+            className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
+              isActive("/feedback") ? theme.activePill : "text-neutral-300 hover:bg-white/5"
             }`}
           >
             <MessageSquareCode size={17} />
             <span>Reportes</span>
           </Link>
 
+          <div className="my-1 border-t border-white/10" />
+
           <a
-            href="https://ko-fi.com/tu-usuario"
+            href={GITHUB_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-3 py-1 text-sm font-medium text-pink-400"
-            onClick={() => setIsMenuOpen(false)}
+            className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium text-neutral-300 transition-colors hover:bg-white/5 hover:text-white"
+            onClick={closeAllMenus}
+          >
+            <FaGithub size={17} className="shrink-0" aria-hidden="true" />
+            <span>GitHub · RemAi</span>
+          </a>
+
+          <a
+            href={KOFI_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium text-pink-400 transition-colors hover:bg-pink-500/10"
+            onClick={closeAllMenus}
           >
             <Heart size={17} />
             <span>Apoyar en Ko-fi</span>
           </a>
 
           {isLoaded && !isSignedIn && (
-            <div className="flex items-center gap-5 border-t border-white/10 pt-4">
+            <div className="flex items-center gap-4 border-t border-white/10 pt-3">
               <Link
                 href="/login"
-                onClick={() => setIsMenuOpen(false)}
+                onClick={closeAllMenus}
                 className="flex items-center gap-2 text-sm font-medium text-white"
               >
                 <User size={17} className={theme.accentText} />
@@ -546,7 +669,7 @@ export default function Navbar() {
               </Link>
               <Link
                 href="/register"
-                onClick={() => setIsMenuOpen(false)}
+                onClick={closeAllMenus}
                 className="text-sm text-neutral-400 hover:text-white"
               >
                 Unirse

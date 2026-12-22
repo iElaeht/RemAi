@@ -1,17 +1,16 @@
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
-import ProfileSettingsClient from "@/components/profile/ProfileSettingsClient";
 
-export async function getServerProfile() {
+export default async function ProfilePage() {
   const session = await getSession();
   if (!session) {
     redirect("/login");
   }
-  return session;
-}
 
-export default async function ProfilePage() {
-  await getServerProfile();
+  const username = session.username;
+  if (!username) {
+    redirect("/settings/account");
+  }
 
-  return <ProfileSettingsClient />;
+  redirect(`/profile/${encodeURIComponent(username)}/edit`);
 }

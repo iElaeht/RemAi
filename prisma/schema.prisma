@@ -15,6 +15,7 @@ enum Role {
 
 enum VerificationPurpose {
   EMAIL_VERIFY
+  EMAIL_CHANGE
   PASSWORD_RESET
   TWO_FACTOR
 }
@@ -26,22 +27,22 @@ enum MediaType {
 }
 
 model User {
-  id                String    @id @default(cuid())
-  email             String    @unique
-  username          String    @unique
-  passwordHash      String
-  role              Role      @default(USER)
-  isEmailVerified   Boolean   @default(false)
-  failedLoginAttempts Int     @default(0)
-  lockedUntil       DateTime?
-  lastKnownIp       String?
-  avatarUrl         String?
-  bannerUrl         String?
-  bannerColor       String?
-  bio               String?
-  themePreference   String    @default("dark")
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  username            String    @unique
+  passwordHash        String
+  role                Role      @default(USER)
+  isEmailVerified     Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastKnownIp         String?
+  avatarUrl           String?
+  bannerUrl           String?
+  bannerColor         String?
+  bio                 String?
+  themePreference     String    @default("dark")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   sessions          Session[]
   verificationCodes VerificationCode[]
@@ -50,42 +51,44 @@ model User {
   comments          Comment[]
   feedbacks         Feedback[]
 
-  @@index([email])
-  @@index([username])
   @@index([role])
   @@map("users")
 }
 
 model Session {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   userId      String
-  tokenHash   String   @unique
+  tokenHash   String    @unique
   deviceAgent String?
   ipAddress   String?
+  lastUsedAt  DateTime  @default(now())
+  revokedAt   DateTime?
   expiresAt   DateTime
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([tokenHash])
+  @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt])
   @@map("sessions")
 }
 
 model VerificationCode {
-  id          String             @id @default(cuid())
+  id          String              @id @default(cuid())
   userId      String?
   purpose     VerificationPurpose
+  targetEmail String?
   codeHash    String
-  attempts    Int                @default(0)
+  attempts    Int                 @default(0)
   expiresAt   DateTime
   consumedAt  DateTime?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime            @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, purpose, consumedAt])
   @@index([purpose])
   @@index([expiresAt])
   @@map("verification_codes")
@@ -97,6 +100,7 @@ model ActivityLog {
   action    String
   ipAddress String?
   userAgent String?
+  metadata  Json?
   createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -108,13 +112,13 @@ model ActivityLog {
 }
 
 model Favorite {
-  id        String   @id @default(cuid())
-  userId    String
-  mangaId   String
-  title     String
+  id         String    @id @default(cuid())
+  userId     String
+  mangaId    String
+  title      String
   coverImage String?
-  type      MediaType
-  createdAt DateTime @default(now())
+  type       MediaType
+  createdAt  DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -124,23 +128,23 @@ model Favorite {
 }
 
 model Comment {
-  id            String   @id @default(cuid())
-  userId        String?
-  mangaId       String
-  content       String
-  username      String
-  avatarUrl     String?
-  imageUrl      String?
-  parentId      String?
+  id              String   @id @default(cuid())
+  userId          String?
+  mangaId         String
+  content         String
+  username        String
+  avatarUrl       String?
+  imageUrl        String?
+  parentId        String?
   replyToUsername String?
-  isHidden      Boolean  @default(false)
-  attachmentKey  String?
+  isHidden        Boolean  @default(false)
+  attachmentKey   String?
   attachmentMime  String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  parent Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  user    User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies Comment[] @relation("CommentReplies")
 
   @@index([mangaId])
@@ -150,12 +154,12 @@ model Comment {
 }
 
 model Feedback {
-  id        String   @id @default(cuid())
-  userId    String?
-  type      String
-  subject   String
+  id          String   @id @default(cuid())
+  userId      String?
+  type        String
+  subject     String
   description String
-  createdAt DateTime @default(now())
+  createdAt   DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
@@ -163,4 +167,3 @@ model Feedback {
   @@index([createdAt])
   @@map("feedback")
 }
-

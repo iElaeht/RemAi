@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
-import { revokeAllOtherSessions } from "@/lib/auth/auth.service";
+import {
+  AuthError,
+  getClientMeta,
+  revokeAllOtherSessions,
+} from "@/lib/auth/auth.service";
 
-const revokeOthersSchema = z.object({
-  keepSessionId: z.string().min(1, "ID de sesión actual requerido"),
-});
+const revokeOthersSchema = z
+  .object({
+    keepSessionId: z.string().trim().min(1).optional(),
+  })
+  .optional();
 
 export async function POST(req: Request) {
   try {
@@ -14,16 +20,42 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const parsed = revokeOthersSchema.safeParse(body);
+    const rawBody = await req.json().catch(() => ({}));
+    const parsed = revokeOthersSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
     }
 
-    await revokeAllOtherSessions(session.id, parsed.data.keepSessionId);
+    const serverCurrentSessionId = session.sessionId;
+    if (!serverCurrentSessionId) {
+      return NextResponse.json(
+        { error: "No se pudo identificar la sesión actual" },
+        { status: 400 },
+      );
+    }
 
-    return NextResponse.json({ ok: true });
+    if (
+      parsed.data?.keepSessionId &&
+      parsed.data.keepSessionId !== serverCurrentSessionId
+    ) {
+      return NextResponse.json(
+        { error: "ID de sesión actual no coincide" },
+        { status: 403 },
+      );
+    }
+
+    const meta = getClientMeta(req);
+    const result = await revokeAllOtherSessions(
+      session.id,
+      serverCurrentSessionId,
+      meta,
+    );
+
+    return NextResponse.json({ ok: true, revokedCount: result.revokedCount });
   } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     console.error("revoke others error:", err);
     return NextResponse.json({ error: "Error interno" }, { status: 500 });
   }

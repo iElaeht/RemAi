@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getSession, MAX_ACTIVE_SESSIONS } from "@/lib/auth/session";
 import { getUserSessions } from "@/lib/auth/auth.service";
 
 export async function GET() {
@@ -9,9 +9,17 @@ export async function GET() {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
-    const sessions = await getUserSessions(session.id);
+    const sessions = await getUserSessions(session.id, session.sessionId);
 
-    return NextResponse.json({ sessions });
+    const normalized = sessions.map((s) => ({
+      ...s,
+      isCurrent: Boolean(session.sessionId && s.id === session.sessionId),
+    }));
+
+    return NextResponse.json({
+      sessions: normalized,
+      maxSessions: MAX_ACTIVE_SESSIONS,
+    });
   } catch (err) {
     console.error("get sessions error:", err);
     return NextResponse.json({ error: "Error interno" }, { status: 500 });
