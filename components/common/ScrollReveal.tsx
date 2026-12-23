@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface ScrollRevealProps {
   children: React.ReactElement;
@@ -13,69 +13,57 @@ interface ScrollRevealProps {
 export function ScrollReveal({
   children,
   delay = 0,
-  threshold = 0.15,
+  threshold = 0.05,
   once = true,
   className = '',
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const observerRef = useRef<IntersectionObserver | null>(null);
-
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  const startReveal = useCallback(() => {
-    setVisible(true);
-    if (once && observerRef.current) {
-      observerRef.current.disconnect();
-      observerRef.current = null;
-    }
-  }, [once]);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const element = ref.current;
-    if (!element || visible) return;
+    if (!element) return;
 
-    observerRef.current = new IntersectionObserver(
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      queueMicrotask(() => setVisible(true));
+      return;
+    }
+
+    if (visible && once) return;
+
+    const observer = new IntersectionObserver(
       (entries) => {
-        const [entry] = entries;
-        if (entry?.isIntersecting) {
-          startReveal();
+        const entry = entries[0];
+        if (!entry) return;
+
+        if (entry.isIntersecting) {
+          setVisible(true);
+          if (once) observer.disconnect();
+        } else if (!once) {
+          setVisible(false);
         }
       },
-      { threshold, rootMargin: '0px 0px -8% 0px' },
+      {
+        threshold,
+        rootMargin: '0px 0px -4% 0px',
+      },
     );
 
-    observerRef.current.observe(element);
-
-    return () => {
-      observerRef.current?.disconnect();
-      observerRef.current = null;
-    };
-  }, [threshold, startReveal, visible]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const handler = () => {
-      if (mediaQuery.matches) {
-        setVisible(true);
-        observerRef.current?.disconnect();
-        observerRef.current = null;
-      }
-    };
-    mediaQuery.addEventListener('change', handler);
-    return () => mediaQuery.removeEventListener('change', handler);
-  }, []);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [threshold, once, visible]);
 
   return (
     <div
       ref={ref}
       style={{
         opacity: visible ? 1 : 0,
-        transform: visible ? 'none' : 'translateY(16px)',
-        transition: `opacity 0.55s ease ${delay}ms, transform 0.55s ease ${delay}ms`,
+        transform: visible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 16px, 0)',
+        transitionProperty: 'opacity, transform',
+        transitionDuration: '0.45s',
+        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        transitionDelay: `${delay}ms`,
       }}
       className={className}
     >

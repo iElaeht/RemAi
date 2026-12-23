@@ -3,11 +3,14 @@
 :root {
   --background: #08062a;
   --foreground: #effffa;
+  --scroll-track: #05041a;
+  --scroll-thumb: rgba(177, 229, 242, 0.24);
+  --scroll-thumb-hover: rgba(239, 255, 250, 0.55);
 }
 
 html {
   scrollbar-width: thin;
-  scrollbar-color: #b1e5f2 #08062a;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
   height: 100%;
 }
 
@@ -22,79 +25,94 @@ body {
 
 /* --- SCROLLBAR GLOBAL --- */
 ::-webkit-scrollbar {
-  width: 8px !important;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #08062a !important;
+  background: var(--scroll-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #b1e5f2 !important;
-  border-radius: 10px !important;
-  border: 2px solid #08062a !important;
+  background-color: var(--scroll-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--scroll-track);
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #effffa !important;
+  background-color: var(--scroll-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--scroll-track);
 }
 
 /* --- UTILIDADES DE SCROLL --- */
 .no-scrollbar {
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
-  display: none !important;
+  display: none;
 }
 
 .custom-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #b1e5f2 #0c0a3e;
+  scrollbar-color: rgba(177, 229, 242, 0.3) #0c0a3e;
 }
 
 .custom-scroll::-webkit-scrollbar {
-  width: 6px !important;
+  width: 6px;
+  height: 6px;
 }
 
 .custom-scroll::-webkit-scrollbar-track {
-  background: #0c0a3e !important;
+  background: #0c0a3e;
 }
 
 .custom-scroll::-webkit-scrollbar-thumb {
-  background-color: #b1e5f2 !important;
-  border-radius: 10px !important;
+  background-color: rgba(177, 229, 242, 0.35);
+  border-radius: 9999px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(239, 255, 250, 0.6);
 }
 
 /* --- CARRUSELES INTELIGENTES --- */
 .hide-scroll-auto {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.3s ease;
+  transition: scrollbar-color 0.25s ease;
 }
 
 .hide-scroll-auto::-webkit-scrollbar {
-  height: 8px !important;
-  display: none !important;
+  height: 6px;
+  width: 6px;
 }
 
-.hide-scroll-auto:hover {
-  scrollbar-color: #b1e5f2 #08062a;
-}
-
-.hide-scroll-auto:hover::-webkit-scrollbar {
-  display: block !important;
+.hide-scroll-auto::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .hide-scroll-auto::-webkit-scrollbar-thumb {
-  background-color: transparent !important;
-  transition: background-color 0.3s ease !important;
-  border-radius: 10px !important;
+  background-color: transparent;
+  border-radius: 9999px;
+  transition: background-color 0.25s ease;
+}
+
+.hide-scroll-auto:hover {
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 
 .hide-scroll-auto:hover::-webkit-scrollbar-thumb {
-  background-color: #b1e5f2 !important;
+  background-color: var(--scroll-thumb);
+}
+
+.hide-scroll-auto::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
 }
 
 /* --- CLASES VISUALES --- */

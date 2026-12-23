@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import UserProfileMenu from "@/components/profile/UserProfileMenu";
+import NavbarSearch from "@/components/common/NavbarSearch";
 
 interface AuthUserWithMedia {
   id?: string;
@@ -168,10 +169,7 @@ export default function Navbar() {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isAvatarHovered, setIsAvatarHovered] = useState(false);
   const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
-
-  // Estado solo visual para el buscador (sin lógica de fetch aún)
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchDraft, setSearchDraft] = useState("");
 
   const [menuPosition, setMenuPosition] = useState<{
     top: number;
@@ -179,6 +177,7 @@ export default function Navbar() {
     width: number;
   } | null>(null);
 
+  const navInnerRef = useRef<HTMLDivElement>(null);
   const profileBtnRef = useRef<HTMLButtonElement>(null);
   const mobileProfileBtnRef = useRef<HTMLButtonElement>(null);
   const activeTriggerRef = useRef<HTMLElement | null>(null);
@@ -217,7 +216,7 @@ export default function Navbar() {
   useEffect(() => {
     if (!isLibraryOpen) return;
 
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (libraryRef.current?.contains(event.target as Node)) return;
       setIsLibraryOpen(false);
     };
@@ -226,19 +225,18 @@ export default function Navbar() {
       if (event.key === "Escape") setIsLibraryOpen(false);
     };
 
-    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isLibraryOpen]);
 
-  // Cierre inteligente del buscador (clic fuera + Escape)
   useEffect(() => {
     if (!isSearchOpen) return;
 
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (
         searchRef.current?.contains(target) ||
@@ -255,15 +253,14 @@ export default function Navbar() {
       }
     };
 
-    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isSearchOpen]);
 
-  // Auto-enfoque suave al abrir el buscador
   useEffect(() => {
     if (!isSearchOpen) return;
     const timer = window.setTimeout(() => {
@@ -272,7 +269,7 @@ export default function Navbar() {
       } else {
         mobileSearchInputRef.current?.focus();
       }
-    }, 80);
+    }, 110);
     return () => window.clearTimeout(timer);
   }, [isSearchOpen]);
 
@@ -310,17 +307,6 @@ export default function Navbar() {
     setIsProfileMenuOpen(false);
     setIsMenuOpen(false);
     setIsSearchOpen((prev) => !prev);
-  };
-
-  const handleSearchClearOrClose = (
-    inputRef: React.RefObject<HTMLInputElement | null>,
-  ) => {
-    if (searchDraft.length > 0) {
-      setSearchDraft("");
-      inputRef.current?.focus();
-    } else {
-      setIsSearchOpen(false);
-    }
   };
 
   const computeMenuPosition = useCallback((btn: HTMLElement | null) => {
@@ -392,7 +378,6 @@ export default function Navbar() {
 
   const isManhwa = pathname.startsWith("/manhwas");
 
-  // Opción 1 fijada: Abismo translúcido (estilo streaming)
   const theme = isManhwa
     ? {
         navBg: "bg-[#05041A]/78",
@@ -471,9 +456,12 @@ export default function Navbar() {
     <nav
       aria-label="Navegación principal"
       style={{ "--app-navbar-h": "4.5rem" } as React.CSSProperties}
-      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-xl transition-colors duration-200`}
+      className={`sticky top-0 z-50 w-full border-b ${theme.border} ${theme.navBg} backdrop-blur-xl transition-colors duration-200 ease-out`}
     >
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
+      <div
+        ref={navInnerRef}
+        className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10"
+      >
         {/* Izquierda: Logo + Links */}
         <div className="flex min-w-0 items-center gap-5 lg:gap-7">
           <button
@@ -482,7 +470,7 @@ export default function Navbar() {
               closeAllMenus();
               router.push("/discover");
             }}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap text-lg font-bold leading-none tracking-tight text-[#EFFFFA] transition-opacity hover:opacity-90 sm:text-xl"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap text-lg font-bold leading-none tracking-tight text-[#EFFFFA] transition-opacity duration-200 hover:opacity-90 sm:text-xl"
           >
             Mangas<span className={theme.accentText}>Rem</span>
           </button>
@@ -497,7 +485,6 @@ export default function Navbar() {
               <span>Inicio</span>
             </Link>
 
-            {/* Biblioteca: menú editorial limpio sin bordes pesados */}
             <div
               ref={libraryRef}
               className="relative flex h-9 items-center"
@@ -523,14 +510,14 @@ export default function Navbar() {
                 <span>Biblioteca</span>
                 <ChevronDown
                   size={14}
-                  className={`transition-transform duration-200 ${
+                  className={`transition-transform duration-200 ease-out ${
                     isLibraryOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
               <div
-                className={`absolute left-0 top-full z-50 w-52 origin-top-left pt-2 transition-all duration-200 ${
+                className={`absolute left-0 top-full z-50 w-52 origin-top-left pt-2 transition-[opacity,transform] duration-200 ease-out ${
                   isLibraryOpen
                     ? "pointer-events-auto translate-y-0 opacity-100"
                     : "pointer-events-none -translate-y-1.5 opacity-0"
@@ -538,7 +525,7 @@ export default function Navbar() {
               >
                 <div
                   role="menu"
-                  className={`flex flex-col py-2 ${theme.dropdownBg} backdrop-blur-xl shadow-xl shadow-black/50`}
+                  className={`flex flex-col py-2 ${theme.dropdownBg} shadow-xl shadow-black/50 backdrop-blur-xl`}
                 >
                   <Link
                     href="/mangas"
@@ -621,60 +608,22 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* Derecha: Buscador sin fondo (solo línea inferior al abrir) + GitHub + Ko-fi + Perfil */}
+        {/* Derecha: Buscador + GitHub + Ko-fi + Perfil */}
         <div className="hidden shrink-0 items-center gap-1.5 md:flex">
-          <div ref={searchRef} className="relative flex items-center">
-            <div
-              className={`flex h-9 items-center overflow-hidden transition-all duration-300 ease-out ${
-                isSearchOpen
-                  ? `w-52 border-b lg:w-60 ${theme.searchUnderline}`
-                  : "w-9 border-b border-transparent"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={toggleSearch}
-                aria-label={isSearchOpen ? "Buscador abierto" : "Abrir buscador"}
-                aria-expanded={isSearchOpen}
-                className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center transition-colors duration-150 ${
-                  isSearchOpen
-                    ? `${theme.accentText}`
-                    : "text-neutral-300/80 hover:text-[#B1E5F2]"
-                }`}
-              >
-                <Search size={16} aria-hidden="true" />
-              </button>
-
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchDraft}
-                onChange={(e) => setSearchDraft(e.target.value)}
-                placeholder="Buscar manga..."
-                aria-label="Buscar manga o manhwa"
-                tabIndex={isSearchOpen ? 0 : -1}
-                className={`min-w-0 flex-1 bg-transparent text-sm text-[#EFFFFA] placeholder:text-neutral-400/65 focus:outline-none transition-opacity duration-200 ${
-                  isSearchOpen
-                    ? "opacity-100 pr-1.5"
-                    : "pointer-events-none opacity-0"
-                }`}
-              />
-
-              <button
-                type="button"
-                onClick={() => handleSearchClearOrClose(searchInputRef)}
-                aria-label={searchDraft ? "Limpiar búsqueda" : "Cerrar buscador"}
-                tabIndex={isSearchOpen ? 0 : -1}
-                className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-neutral-400 transition-all duration-200 hover:text-[#EFFFFA] ${
-                  isSearchOpen
-                    ? "scale-100 opacity-100"
-                    : "pointer-events-none scale-75 opacity-0"
-                }`}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <NavbarSearch
+            variant="desktop"
+            isOpen={isSearchOpen}
+            onToggle={toggleSearch}
+            onClose={() => setIsSearchOpen(false)}
+            themeAccentText={theme.accentText}
+            themeUnderline={theme.searchUnderline}
+            dropdownBg={theme.dropdownBg}
+            borderClass={theme.border}
+            navBgClass={theme.navBg}
+            inputRef={searchInputRef}
+            containerRef={searchRef}
+            anchorRef={navInnerRef}
+          />
 
           <a
             href={GITHUB_REPO_URL}
@@ -710,7 +659,7 @@ export default function Navbar() {
                 onFocus={() => setIsAvatarHovered(true)}
                 onBlur={() => setIsAvatarHovered(false)}
                 onClick={() => toggleProfileMenuFrom(profileBtnRef.current)}
-                className="group inline-flex h-11 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-2 text-sm leading-none text-neutral-200 hover:text-[#B1E5F2]"
+                className="group inline-flex h-11 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-2 text-sm leading-none text-neutral-200 transition-colors duration-150 hover:text-[#B1E5F2]"
                 aria-label="Abrir menú de perfil"
                 aria-expanded={isProfileMenuOpen}
               >
@@ -747,7 +696,7 @@ export default function Navbar() {
             onClick={toggleSearch}
             aria-label={isSearchOpen ? "Cerrar buscador" : "Abrir buscador"}
             aria-expanded={isSearchOpen}
-            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 ${
+            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors duration-200 ease-out ${
               isSearchOpen
                 ? "text-[#B1E5F2]"
                 : "text-neutral-300 hover:text-[#B1E5F2]"
@@ -765,7 +714,7 @@ export default function Navbar() {
               onFocus={() => setIsAvatarHovered(true)}
               onBlur={() => setIsAvatarHovered(false)}
               onClick={() => toggleProfileMenuFrom(mobileProfileBtnRef.current)}
-              className="group inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-1.5 text-sm leading-none text-neutral-200 hover:text-[#B1E5F2]"
+              className="group inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-1.5 text-sm leading-none text-neutral-200 transition-colors duration-150 hover:text-[#B1E5F2]"
               aria-label="Abrir menú de perfil"
               aria-expanded={isProfileMenuOpen}
             >
@@ -775,7 +724,7 @@ export default function Navbar() {
 
           <button
             type="button"
-            className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg p-1.5 text-neutral-300 transition-colors hover:text-[#B1E5F2]"
+            className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg p-1.5 text-neutral-300 transition-colors duration-200 ease-out hover:text-[#B1E5F2]"
             onClick={() => {
               setIsProfileMenuOpen(false);
               setIsSearchOpen(false);
@@ -788,62 +737,32 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Barra de búsqueda desplegable Mobile (sin fondo, solo línea inferior) */}
-      <div
-        ref={mobileSearchRef}
-        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out md:hidden ${
-          isSearchOpen
-            ? "grid-rows-[1fr] opacity-100"
-            : "pointer-events-none grid-rows-[0fr] opacity-0"
-        }`}
-      >
-        <div className="overflow-hidden">
-          <div
-            className={`border-t ${theme.border} ${theme.navBg} px-4 py-3 backdrop-blur-xl`}
-          >
-            <div
-              className={`flex h-10 items-center gap-2 border-b px-1 transition-colors duration-200 ${theme.searchUnderline}`}
-            >
-              <Search
-                size={16}
-                className={`${theme.accentText} shrink-0`}
-                aria-hidden="true"
-              />
-              <input
-                ref={mobileSearchInputRef}
-                type="text"
-                value={searchDraft}
-                onChange={(e) => setSearchDraft(e.target.value)}
-                placeholder="Buscar manga o manhwa..."
-                aria-label="Buscar manga o manhwa"
-                tabIndex={isSearchOpen ? 0 : -1}
-                className="min-w-0 flex-1 bg-transparent text-sm text-[#EFFFFA] placeholder:text-neutral-400/65 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => handleSearchClearOrClose(mobileSearchInputRef)}
-                aria-label={searchDraft ? "Limpiar búsqueda" : "Cerrar buscador"}
-                tabIndex={isSearchOpen ? 0 : -1}
-                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center text-neutral-400 transition-colors hover:text-[#EFFFFA]"
-              >
-                <X size={15} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Buscador Mobile (sin blur duplicado para evitar tirones al colapsar) */}
+      <NavbarSearch
+        variant="mobile"
+        isOpen={isSearchOpen}
+        onToggle={toggleSearch}
+        onClose={() => setIsSearchOpen(false)}
+        themeAccentText={theme.accentText}
+        themeUnderline={theme.searchUnderline}
+        dropdownBg={theme.dropdownBg}
+        borderClass={theme.border}
+        navBgClass={theme.navBg}
+        inputRef={mobileSearchInputRef}
+        containerRef={mobileSearchRef}
+      />
 
-      {/* Drawer Mobile con animación suave */}
+      {/* Drawer Mobile */}
       <div
-        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out md:hidden ${
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
           isMenuOpen
-            ? "grid-rows-[1fr] opacity-100"
-            : "pointer-events-none grid-rows-[0fr] opacity-0"
+            ? "grid-rows-[1fr] opacity-100 md:hidden"
+            : "pointer-events-none grid-rows-[0fr] opacity-0 md:hidden"
         }`}
       >
-        <div className="overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <div
-            className={`flex flex-col gap-3 border-t ${theme.border} ${theme.navBg} px-5 py-5 backdrop-blur-xl`}
+            className={`flex flex-col gap-3 border-t ${theme.border} ${theme.navBg} px-5 py-5`}
           >
             <Link
               href="/discover"
@@ -870,7 +789,7 @@ export default function Navbar() {
                 </span>
                 <ChevronDown
                   size={16}
-                  className={`transition-transform duration-200 ${
+                  className={`transition-transform duration-200 ease-out ${
                     isMobileLibraryOpen ? `rotate-180 ${theme.accentText}` : ""
                   }`}
                 />
