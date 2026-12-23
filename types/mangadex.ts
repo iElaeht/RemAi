@@ -63,8 +63,7 @@ export interface MangaResponse {
 
   characters?: AniListCharacter[];
   covers?: MangaCover[];
-  type?: 'manga' | 'manhwa' | 'manhua';       // Tipado estricto principal
-  contentType?: 'manga' | 'manhwa' | 'manhua'; // Alias por compatibilidad
+  type?: 'manga' | 'manhwa' | 'manhua'; // Tipado estricto principal
 }
 
 // Opciones de filtrado y ordenamiento globales

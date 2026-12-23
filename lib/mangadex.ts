@@ -2,7 +2,7 @@
 import { cache } from 'react';
 import { MangaResponse, MangaCover, MangaDexCoverItem, MangaDexCoverResponse } from "@/types/mangadex";
 import { fetchAniListMedia, AniListCharacter } from './anilist';
-import { mangadexFetch, mangaCoverUrl } from './mangadex-cache';
+import { mangadexFetch, mangaCoverUrl, MangaDexStatisticsResponse } from './mangadex-cache';
 
 const MANGADEX_API_URL = "https://api.mangadex.org";
 
@@ -20,10 +20,6 @@ interface MangaDexManga {
     type: string;
     attributes?: { name?: string; fileName?: string };
   }>;
-}
-
-interface MangaDexStatisticsResponse {
-  statistics: Record<string, { rating: { average: number } }>;
 }
 
 async function fetchMangaRating(mangaId: string): Promise<number> {
