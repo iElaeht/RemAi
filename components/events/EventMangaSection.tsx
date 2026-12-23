@@ -9,9 +9,6 @@ interface Props {
 }
 
 export default async function EventMangaSection({ genreTag, title }: Props) {
-  // Lógica inteligente: Si es "Seguir viendo", retornamos null por ahora
-  if (title === "Seguir viendo") return null;
-
   const rawMangas = genreTag 
     ? await getFilterManga(genreTag) 
     : await getMainManga();

@@ -10,7 +10,6 @@ const profilePatchSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, "Color hexadecimal inválido")
     .nullable()
     .optional(),
-  status: z.enum(["online", "idle", "dnd", "invisible"]).optional(),
   avatarUrl: z.string().nullable().optional(),
   bannerUrl: z.string().nullable().optional(),
 });
@@ -40,7 +39,7 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const { bio, bannerColor, status, avatarUrl, bannerUrl } = parsed.data;
+    const { bio, bannerColor, avatarUrl, bannerUrl } = parsed.data;
 
     if (
       !isSafeStoredMediaUrl(avatarUrl) ||
@@ -57,7 +56,6 @@ export async function PATCH(req: Request) {
       data: {
         ...(bio !== undefined ? { bio } : {}),
         ...(bannerColor !== undefined ? { bannerColor } : {}),
-        ...(status !== undefined ? { status } : {}),
         ...(avatarUrl !== undefined ? { avatarUrl } : {}),
         ...(bannerUrl !== undefined ? { bannerUrl } : {}),
       },
@@ -65,7 +63,6 @@ export async function PATCH(req: Request) {
         id: true,
         bio: true,
         bannerColor: true,
-        status: true,
         avatarUrl: true,
         bannerUrl: true,
       },
