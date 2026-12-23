@@ -1,6 +1,6 @@
 'use client';
 import MediaCard from '@/components/common/MediaCard';
-import { LibraryItem } from '@/app/(main)/library/LibraryContent';
+import { LibraryItem } from '@/types/library';
 
 interface ManhwaGridProps {
   items: LibraryItem[];

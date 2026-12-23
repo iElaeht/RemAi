@@ -1,8 +1,8 @@
 // app/layout.tsx
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
-import SecurityGuard from '@/components/common/SecurityGuard';
-import ScrollManager from '@/components/common/ScrollManager';
+import SecurityGuard from '@/components/layout/SecurityGuard';
+import ScrollManager from '@/components/layout/ScrollManager';
 import { MaintenanceProvider } from '@/context/MaintenanceContext';
 import { AuthProvider } from '@/context/AuthContext';
 import MaintenanceModal from '@/components/errors/MaintenanceModal';

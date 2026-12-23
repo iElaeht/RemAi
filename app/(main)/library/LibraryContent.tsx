@@ -3,19 +3,12 @@
 import { useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { SortOption, StatusOption } from "@/types/mangadex";
+import { LibraryItem } from "@/types/library";
 import SearchFilter from "@/components/features/SearchFilter";
 import Pagination from "@/components/common/Pagination";
 import { SearchX } from "lucide-react";
 
-export interface LibraryItem {
-  id: string;
-  title: string;
-  cover: string;
-  genres: string[];
-  author: string;
-  rating: string;
-}
-
+export type { LibraryItem };
 export interface LibraryContentProps {
   basePath: string;
   initialTagId?: string;

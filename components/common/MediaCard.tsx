@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Star, Bookmark } from 'lucide-react';
 import { getImageUrl } from '@/utils/image';
-import { LibraryItem } from '@/app/(main)/library/LibraryContent';
+import { LibraryItem } from '@/types/library';
 
 interface MediaCardProps {
   item: LibraryItem;
