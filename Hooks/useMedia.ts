@@ -1,8 +1,9 @@
 import { useState, useCallback } from "react";
 import { TAG_DICTIONARY } from "@/data/tagDictionary";
 import { SortOption, StatusOption } from "@/types/mangadex";
+import { getImageUrl } from "@/utils/image";
 
-export interface Manhwa {
+export interface MediaItem {
   id: string;
   title: string;
   cover: string;
@@ -11,7 +12,7 @@ export interface Manhwa {
   rating: string;
 }
 
-interface RawManhwaApiData {
+interface RawMediaApiData {
   id?: string;
   title?: string;
   cover?: string;
@@ -20,8 +21,8 @@ interface RawManhwaApiData {
   rating?: string;
 }
 
-export interface UseManhwasReturn {
-  manhwas: Manhwa[];
+export interface UseMediaReturn {
+  items: MediaItem[];
   isLoading: boolean;
   currentPage: number;
   totalPages: number;
@@ -30,7 +31,7 @@ export interface UseManhwasReturn {
   setSearchQuery: (query: string) => void;
   selectedTags: string[];
   toggleTag: (tagId: string) => void;
-  fetchManhwas: (
+  fetchMedia: (
     page: number,
     search: string,
     tags: string[],
@@ -44,21 +45,18 @@ export interface UseManhwasReturn {
   setStatus: (val: StatusOption) => void;
 }
 
-export function useManhwas(): UseManhwasReturn {
-  // --- 1. Estados Principales ---
-  const [manhwas, setManhwas] = useState<Manhwa[]>([]);
+export function useMedia(endpoint: string): UseMediaReturn {
+  const [items, setItems] = useState<MediaItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
-  // --- 2. Estados de Filtros Avanzados (Sincronizados con "rating" por defecto) ---
   const [sortBy, setSortBy] = useState<SortOption>("rating");
   const [status, setStatus] = useState<StatusOption>("all");
 
-  // --- 3. Función para Obtener Manhwas ---
-  const fetchManhwas = useCallback(
+  const fetchMedia = useCallback(
     async (
       page: number,
       search: string,
@@ -68,43 +66,41 @@ export function useManhwas(): UseManhwasReturn {
     ) => {
       setIsLoading(true);
       try {
-        // Apunta al endpoint de manhwas/manhuas que consume ko y zh
-        const url = `/api/manhwas?page=${page}&search=${encodeURIComponent(search)}&tags=${tags.join(",")}&sort=${currentSort}&status=${currentStatus}`;
+        const url = `${endpoint}?page=${page}&search=${encodeURIComponent(search)}&tags=${tags.join(",")}&sort=${currentSort}&status=${currentStatus}`;
         const res = await fetch(url);
         const data = await res.json();
 
-        if (!res.ok) throw new Error(data.error || "Error al obtener manhwas");
+        if (!res.ok) throw new Error(data.error || "Error al obtener items");
 
         setTotalPages(data.totalPages || 1);
 
-        const formattedManhwas: Manhwa[] = (
+        const formattedItems: MediaItem[] = (
           Array.isArray(data.results) ? data.results : []
         ).map((item: unknown) => {
-          const m = item as RawManhwaApiData;
+          const m = item as RawMediaApiData;
           return {
             id: String(m.id || ""),
             title: m.title || "Sin título",
-            cover: m.cover || "",
+            cover: getImageUrl(m.cover || ""),
             genres: Array.isArray(m.tags) ? m.tags : [],
             author: m.author || "Autor desconocido",
             rating: m.rating || "0.0",
           };
         });
 
-        setManhwas(formattedManhwas);
+        setItems(formattedItems);
         setCurrentPage(page);
       } catch (error) {
-        console.error("Error al obtener manhwas:", error);
-        setManhwas([]);
+        console.error(`Error al obtener items de ${endpoint}:`, error);
+        setItems([]);
         setTotalPages(1);
       } finally {
         setIsLoading(false);
       }
     },
-    [],
+    [endpoint],
   );
 
-  // --- 4. Gestión de Tags ---
   const toggleTag = (tagId: string) => {
     const validTags = Object.values(TAG_DICTIONARY);
     const isValid = validTags.includes(tagId);
@@ -116,7 +112,6 @@ export function useManhwas(): UseManhwasReturn {
     );
   };
 
-  // --- 5. Resetear Filtros (Sincronizado con los valores iniciales) ---
   const resetFilters = () => {
     setSearchQuery("");
     setSelectedTags([]);
@@ -126,7 +121,7 @@ export function useManhwas(): UseManhwasReturn {
   };
 
   return {
-    manhwas,
+    items,
     isLoading,
     currentPage,
     totalPages,
@@ -135,7 +130,7 @@ export function useManhwas(): UseManhwasReturn {
     setSearchQuery,
     selectedTags,
     toggleTag,
-    fetchManhwas,
+    fetchMedia,
     resetFilters,
     sortBy,
     setSortBy,

@@ -78,7 +78,7 @@ export const CATEGORIES = {
     "Medical": "c8cbe35b-1b2b-4a3f-9c37-db84c4514856",
     "Music": "f42fbf9e-188a-447b-9fdc-f19dc1e4d685",
     "OfficialColored": "320831a8-4026-470b-94f6-8353740e6f04",
-    "Oneshot": "0234a31e-a729-4e28-9d66-6d3995bf2592", // Nota: Corregido pequeño error de ID si existía
+    "Oneshot": "0234a31e-a729-4e28-9d6a-3f87c4966b9e",
     "Philosophical": "b1e97889-25b4-4258-b28b-cd7f4d28ea9b",
     "SelfPublished": "891cf039-b895-47f0-9229-bef4c96eccd4",
     "SexualViolence": "97893a4c-12af-4dac-b6be-0dffb353568e",

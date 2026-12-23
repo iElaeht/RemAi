@@ -1,34 +1,14 @@
 'use client';
 import MediaCard from '@/components/common/MediaCard';
-import { MangaResponse } from '@/types/mangadex';
-
-interface Manga {
-  id: string;
-  title: string;
-  cover: string;
-  genres: string[];
-  author?: string;
-  rating?: string;
-}
+import { LibraryItem } from '@/app/(main)/library/LibraryContent';
 
 interface MangaGridProps {
-  mangas: Manga[];
+  items: LibraryItem[];
   isLoading: boolean;
 }
 
-export default function MangaGrid({ mangas, isLoading }: MangaGridProps) {
+export default function MangaGrid({ items, isLoading }: MangaGridProps) {
   const basePath = '/details/manga';
-
-  const mapped: MangaResponse[] = mangas.map((m) => ({
-    id: m.id,
-    title: m.title,
-    author: m.author || 'Autor desconocido',
-    coverUrl: m.cover || '',
-    description: '',
-    status: '',
-    tags: m.genres,
-    rating: parseFloat(m.rating || '0'),
-  }));
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 gap-3 sm:gap-4 mb-16">
@@ -50,8 +30,8 @@ export default function MangaGrid({ mangas, isLoading }: MangaGridProps) {
           </div>
         ))
       ) : (
-        mapped.map((manga) => (
-          <MediaCard key={manga.id} manga={manga} basePath={basePath} variant="grid" />
+        items.map((manga) => (
+          <MediaCard key={manga.id} item={manga} basePath={basePath} variant="grid" />
         ))
       )}
     </div>

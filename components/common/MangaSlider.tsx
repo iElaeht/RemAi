@@ -57,19 +57,29 @@ export default function MangaSlider({ title, mangas }: Props) {
         {/* Lista de Mangas */}
         <div className="overflow-hidden touch-pan-x" ref={emblaRef}>
           <div className="flex -ml-4"> 
-            {displayMangas.map((manga, index) => (
-              <ScrollReveal
-                key={`${manga.id}-${index}`}
-                delay={index * 60}
-                once={false}
-              >
-                <div 
-                  className="flex-[0_0_140px] md:flex-[0_0_200px] min-w-0 pl-4"
+            {displayMangas.map((manga, index) => {
+              const item = {
+                id: manga.id,
+                title: manga.title,
+                cover: manga.coverUrl,
+                genres: manga.tags,
+                author: manga.author,
+                rating: manga.rating?.toFixed(1) || '0.0',
+              };
+              return (
+                <ScrollReveal
+                  key={`${manga.id}-${index}`}
+                  delay={index * 60}
+                  once={false}
                 >
-                  <MediaCard manga={manga} basePath="/details/manga" variant="carousel" />
-                </div>
-              </ScrollReveal>
-            ))}
+                  <div 
+                    className="flex-[0_0_140px] md:flex-[0_0_200px] min-w-0 pl-4"
+                  >
+                    <MediaCard item={item} basePath="/details/manga" variant="carousel" />
+                  </div>
+                </ScrollReveal>
+              );
+            })}
           </div>
         </div>
 
