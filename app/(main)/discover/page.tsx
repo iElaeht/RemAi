@@ -25,7 +25,6 @@ export default async function DiscoverPage() {
       
       <div className="space-y-12 mt-8">
         <EventMangaSection title="Tendencias" />
-        <EventMangaSection title="Seguir viendo" />
 
         {CATEGORY_SECTIONS.map((section) => (
           <EventMangaSection 
