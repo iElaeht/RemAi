@@ -3,7 +3,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import MangaCard from '@/components/manga/MangaCard';
+import MediaCard from '@/components/common/MediaCard';
 import { ScrollReveal } from '@/components/common/ScrollReveal';
 import { MangaResponse } from '@/types/mangadex';
 
@@ -66,7 +66,7 @@ export default function MangaSlider({ title, mangas }: Props) {
                 <div 
                   className="flex-[0_0_140px] md:flex-[0_0_200px] min-w-0 pl-4"
                 >
-                  <MangaCard {...manga} />
+                  <MediaCard manga={manga} basePath="/details/manga" variant="carousel" />
                 </div>
               </ScrollReveal>
             ))}
