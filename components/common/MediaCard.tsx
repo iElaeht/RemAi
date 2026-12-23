@@ -1,9 +1,9 @@
 'use client';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Star, Bookmark } from 'lucide-react';
-import { getImageUrl } from '@/utils/image';
+import { Star, Tag, User } from 'lucide-react';
 import { LibraryItem } from '@/types/library';
 
 interface MediaCardProps {
@@ -15,75 +15,109 @@ interface MediaCardProps {
 function getThemeColors(basePath: string) {
   const isManhwa = basePath.includes('manhwa');
   return {
+    isManhwa,
     bg: isManhwa ? '#170a0d' : '#0e1422',
-    hoverBorder: isManhwa ? 'border-red-500/40' : 'border-pink-500/40',
     hoverBg: isManhwa ? 'hover:bg-[#200d11]' : 'hover:bg-[#131b2e]',
-    accent: isManhwa ? 'text-red-400' : 'text-pink-400',
+    accent: isManhwa ? 'group-hover:text-[#ff6b68]' : 'group-hover:text-[#B1E5F2]',
+    tagColor: isManhwa ? 'text-[#ff9c9a]/85' : 'text-[#B1E5F2]/85',
+    overlayScrim: isManhwa ? 'bg-[#120508]/78' : 'bg-[#05041A]/75',
   };
 }
 
-export default function MediaCard({ item, basePath, variant }: MediaCardProps) {
-  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+function CoverReadOverlay({
+  colors,
+  compact = false,
+}: {
+  colors: ReturnType<typeof getThemeColors>;
+  compact?: boolean;
+}) {
+  const lineColor = colors.isManhwa ? 'bg-[#ff9c9a]/80' : 'bg-[#B1E5F2]/80';
 
-  const handleImageError = (id: string) => {
-    setImageErrors((prev) => ({ ...prev, [id]: true }));
-  };
+  return (
+    <div
+      className={`pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 motion-reduce:transition-none ${colors.overlayScrim}`}
+      aria-hidden="true"
+    >
+      <div className="flex items-center gap-2.5">
+        <span
+          className={`h-[2px] w-7 origin-right scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:scale-x-100 motion-reduce:transition-none ${lineColor}`}
+        />
+
+        <span
+          className={`translate-y-1 font-semibold uppercase text-[#EFFFFA] transition-transform duration-200 ease-out group-hover:translate-y-0 motion-reduce:translate-y-0 motion-reduce:transition-none ${
+            compact
+              ? 'text-[10px] tracking-[0.2em]'
+              : 'text-xs tracking-[0.24em]'
+          }`}
+        >
+          Leer
+        </span>
+
+        <span
+          className={`h-[2px] w-7 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:scale-x-100 motion-reduce:transition-none ${lineColor}`}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function MediaCard({ item, basePath, variant }: MediaCardProps) {
+  const [imageError, setImageError] = useState(false);
 
   const colors = getThemeColors(basePath);
-  const hasError = imageErrors[item.id];
-  const coverSource = !hasError && item.cover ? item.cover : '';
+  const coverSource = !imageError && item.cover ? item.cover : '';
+  const parsedRating = Number.parseFloat(item.rating);
+  const formattedRating = Number.isFinite(parsedRating)
+    ? parsedRating.toFixed(1)
+    : '0.0';
+  const primaryTag = item.genres?.[0] || 'General';
+  const authorName = item.author || 'Desconocido';
 
   if (variant === 'grid') {
     return (
       <Link
-        key={item.id}
         href={`${basePath}/${item.id}`}
         prefetch={false}
-        className={`group relative flex flex-col gap-1.5 p-2 rounded-xl bg-[${colors.bg}] border border-white/5 ${colors.hoverBorder} ${colors.hoverBg} transition-all duration-300 shadow-lg select-none`}
+        style={{ backgroundColor: colors.bg }}
+        className={`group relative flex h-full min-w-0 flex-col gap-2 rounded-xl p-2 shadow-lg transition-all duration-300 ease-out hover:-translate-y-1.5 select-none ${colors.hoverBg}`}
       >
-        <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-neutral-900">
+        <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-neutral-900">
           {coverSource ? (
             <Image
               src={coverSource}
               alt={item.title}
               fill
               unoptimized
-              className="w-full h-full object-cover transition-opacity duration-300 group-hover:opacity-90"
-              onError={() => handleImageError(item.id)}
+              className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+              onError={() => setImageError(true)}
             />
           ) : (
-            <div className="flex items-center justify-center h-full text-[10px] text-neutral-500 text-center p-2">
+            <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-neutral-500">
               Sin imagen
             </div>
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-30 group-hover:opacity-10 transition-opacity pointer-events-none" />
+          <CoverReadOverlay colors={colors} compact />
         </div>
 
-        <div className="flex flex-col px-0.5 gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 px-0.5">
           <h3
-            className={`text-xs font-bold text-gray-200 group-hover:${colors.accent} transition-colors line-clamp-1`}
+            className={`line-clamp-1 text-xs font-bold text-[#EFFFFA] transition-colors duration-200 ${colors.accent}`}
             title={item.title}
           >
-            {item.title.length > 20 ? item.title.substring(0, 20) + '...' : item.title}
+            {item.title}
           </h3>
 
-          <div className="flex items-center justify-between text-[10px] text-neutral-400 group-hover:text-gray-300 transition-colors">
-            <span className="truncate max-w-[65px]">
-              {(item.author || 'Desconocido').length > 10
-                ? (item.author || 'Desconocido').substring(0, 10) + '...'
-                : item.author || 'Desconocido'}
-            </span>
-            <span className="flex items-center gap-0.5 text-yellow-500/90 font-medium">
-              <Star size={9} fill="currentColor" />
-              {parseFloat(item.rating).toFixed(1) || '0.0'}
+          <div className="flex items-center justify-between gap-1.5 text-[10px] text-neutral-400">
+            <span className="min-w-0 truncate">{authorName}</span>
+            <span className="flex shrink-0 items-center gap-0.5 font-medium text-amber-400/95">
+              <Star size={9} fill="currentColor" aria-hidden="true" />
+              {formattedRating}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 text-[9px] text-neutral-500 group-hover:text-neutral-400 transition-colors">
-            <Bookmark size={11} className={`text-neutral-600 group-hover:${colors.accent} transition-colors shrink-0`} />
-            <span className="truncate">
-              {item.genres?.slice(0, 2).join(' • ') || 'Sin géneros'}
-            </span>
+          <div className="mt-auto flex min-w-0 items-center gap-1 text-[9px] uppercase tracking-wider">
+            <Tag size={10} className={`shrink-0 ${colors.tagColor}`} aria-hidden="true" />
+            <span className={`truncate ${colors.tagColor}`}>{primaryTag}</span>
           </div>
         </div>
       </Link>
@@ -92,53 +126,56 @@ export default function MediaCard({ item, basePath, variant }: MediaCardProps) {
 
   return (
     <Link
-      key={item.id}
       href={`${basePath}/${item.id}`}
       prefetch={false}
-      className="block w-full space-y-3 group cursor-pointer select-none"
+      className="group flex h-full w-full min-w-0 cursor-pointer flex-col gap-2.5 transition-transform duration-300 ease-out hover:-translate-y-1.5 select-none"
     >
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-neutral-900 ring-1 ring-white/10">
+      {/* Portada con hover zoom + salto + oscurecimiento + Leer */}
+      <div className="relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl bg-neutral-900 shadow-md shadow-black/45 transition-shadow duration-300 ease-out group-hover:shadow-xl group-hover:shadow-black/65">
         {coverSource ? (
           <Image
             src={coverSource}
             alt={item.title}
             fill
             unoptimized
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-            onError={() => handleImageError(item.id)}
+            className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+            onError={() => setImageError(true)}
           />
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-[10px] text-neutral-500 text-center p-2 bg-neutral-900">
+          <div className="flex h-full flex-col items-center justify-center bg-neutral-900 p-2 text-center text-[10px] text-neutral-500">
             <span>Sin portada</span>
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60 pointer-events-none" />
+        <CoverReadOverlay colors={colors} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      {/* Metadata compacta: Título -> Tag + Ranking -> Autor */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5">
         <h3
-          className="text-sm font-bold text-white line-clamp-1 group-hover:text-blue-400 transition-colors"
+          className={`line-clamp-1 text-sm font-semibold tracking-tight text-[#EFFFFA] transition-colors duration-200 ${colors.accent}`}
           title={item.title}
         >
           {item.title}
         </h3>
 
-        <div className="flex items-center justify-between text-[11px] text-neutral-400">
-          <div className="flex items-center gap-1">
-            <Star size={10} />
-            <span className="truncate max-w-[80px]">{item.author || 'Desconocido'}</span>
-          </div>
-          <div className="flex items-center gap-1 text-yellow-500 font-medium">
-            <Star size={10} fill="currentColor" />
-            {parseFloat(item.rating).toFixed(1) || 'N/A'}
-          </div>
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <span
+            className={`inline-flex min-w-0 items-center gap-1 uppercase tracking-wider ${colors.tagColor}`}
+          >
+            <Tag size={10} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{primaryTag}</span>
+          </span>
+
+          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-amber-400">
+            <Star size={10} fill="currentColor" aria-hidden="true" />
+            <span>{formattedRating}</span>
+          </span>
         </div>
 
-        {item.genres && item.genres.length > 0 && (
-          <p className="text-[10px] text-neutral-500 line-clamp-1">
-            {item.genres.slice(0, 2).join(' • ')}
-          </p>
-        )}
+        <div className="mt-auto flex min-w-0 items-center gap-1 text-[11px] text-neutral-400 transition-colors duration-200 group-hover:text-neutral-200">
+          <User size={11} className="shrink-0 text-[#B1E5F2]/65" aria-hidden="true" />
+          <span className="truncate">{authorName}</span>
+        </div>
       </div>
     </Link>
   );

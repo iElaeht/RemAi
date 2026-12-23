@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --background: #08062a;
+  --foreground: #effffa;
 }
 
 html {
   scrollbar-width: thin;
-  scrollbar-color: #db2777 #0a0a0a;
+  scrollbar-color: #b1e5f2 #08062a;
   height: 100%;
 }
 
@@ -26,17 +26,17 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0a !important;
+  background: #08062a !important;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #db2777 !important;
+  background-color: #b1e5f2 !important;
   border-radius: 10px !important;
-  border: 2px solid #0a0a0a !important;
+  border: 2px solid #08062a !important;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #be185d !important;
+  background-color: #effffa !important;
 }
 
 /* --- UTILIDADES DE SCROLL --- */
@@ -51,7 +51,7 @@ body {
 
 .custom-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #db2777 #0f1420;
+  scrollbar-color: #b1e5f2 #0c0a3e;
 }
 
 .custom-scroll::-webkit-scrollbar {
@@ -59,11 +59,11 @@ body {
 }
 
 .custom-scroll::-webkit-scrollbar-track {
-  background: #0f1420 !important;
+  background: #0c0a3e !important;
 }
 
 .custom-scroll::-webkit-scrollbar-thumb {
-  background-color: #db2777 !important;
+  background-color: #b1e5f2 !important;
   border-radius: 10px !important;
 }
 
@@ -80,7 +80,7 @@ body {
 }
 
 .hide-scroll-auto:hover {
-  scrollbar-color: #db2777 #0a0a0a;
+  scrollbar-color: #b1e5f2 #08062a;
 }
 
 .hide-scroll-auto:hover::-webkit-scrollbar {
@@ -94,7 +94,7 @@ body {
 }
 
 .hide-scroll-auto:hover::-webkit-scrollbar-thumb {
-  background-color: #db2777 !important;
+  background-color: #b1e5f2 !important;
 }
 
 /* --- CLASES VISUALES --- */

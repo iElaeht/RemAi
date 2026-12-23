@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
-      <body className="min-h-full flex flex-col bg-[#0b1120] text-[#f1f5f9]">
+      <body className="min-h-full flex flex-col bg-[#08062a] text-[#effffa]">
         {/* 3. Envolvemos la app con el Provider global */}
         <MaintenanceProvider>
           <SecurityGuard isEnabled={isSecurityEnabled}>

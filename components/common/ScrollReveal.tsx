@@ -4,12 +4,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface ScrollRevealProps {
   children: React.ReactElement;
-  /** Retraso en ms antes de iniciar la animación de revelado. */
   delay?: number;
-  /** Umbral de intersección (0 a 1) para considerar el elemento visible. */
   threshold?: number;
-  /** Si se revela solo una vez (desconecta el observer tras la primera vez). */
   once?: boolean;
+  className?: string;
 }
 
 export function ScrollReveal({
@@ -17,19 +15,15 @@ export function ScrollReveal({
   delay = 0,
   threshold = 0.15,
   once = true,
+  className = '',
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
-  // Respeto a prefers-reduced-motion: ya visible sin animación.
   const [visible, setVisible] = useState(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined') return true;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
-
-  const mediaQuery = typeof window !== 'undefined'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : null;
 
   const startReveal = useCallback(() => {
     setVisible(true);
@@ -50,7 +44,7 @@ export function ScrollReveal({
           startReveal();
         }
       },
-      { threshold, rootMargin: '0px 0px -10% 0px' },
+      { threshold, rootMargin: '0px 0px -8% 0px' },
     );
 
     observerRef.current.observe(element);
@@ -59,10 +53,11 @@ export function ScrollReveal({
       observerRef.current?.disconnect();
       observerRef.current = null;
     };
-  }, [threshold, once, startReveal, visible]);
+  }, [threshold, startReveal, visible]);
 
   useEffect(() => {
-    if (!mediaQuery) return;
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     const handler = () => {
       if (mediaQuery.matches) {
         setVisible(true);
@@ -72,19 +67,18 @@ export function ScrollReveal({
     };
     mediaQuery.addEventListener('change', handler);
     return () => mediaQuery.removeEventListener('change', handler);
-  }, [mediaQuery]);
-
-  const baseStyle: React.CSSProperties = {
-    opacity: visible ? 1 : 0,
-    transform: visible ? 'none' : 'translateY(20px)',
-  };
-
-  const transitionStyle: React.CSSProperties = {
-    transition: `opacity 0.6s ease ${delay}ms, transform 0.6s ease ${delay}ms`,
-  };
+  }, []);
 
   return (
-    <div ref={ref} style={{ ...baseStyle, ...transitionStyle }} className="inherit">
+    <div
+      ref={ref}
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'none' : 'translateY(16px)',
+        transition: `opacity 0.55s ease ${delay}ms, transform 0.55s ease ${delay}ms`,
+      }}
+      className={className}
+    >
       {children}
     </div>
   );
