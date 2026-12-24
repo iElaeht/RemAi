@@ -62,7 +62,9 @@ function pickTitle(titleMap: Record<string, string> | undefined): string {
   );
 }
 
-function collectCandidateTitles(attrs: MangaDexSearchItem["attributes"]): string[] {
+function collectCandidateTitles(
+  attrs: MangaDexSearchItem["attributes"],
+): string[] {
   const candidates: string[] = [];
   if (attrs.title) {
     candidates.push(...Object.values(attrs.title));
@@ -74,7 +76,9 @@ function collectCandidateTitles(attrs: MangaDexSearchItem["attributes"]): string
       }
     }
   }
-  return candidates.filter((t): t is string => typeof t === "string" && t.length > 0);
+  return candidates.filter(
+    (t): t is string => typeof t === "string" && t.length > 0,
+  );
 }
 
 function scoreMatch(candidates: string[], query: string): number {
@@ -189,50 +193,65 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("mode");
   const q = sanitizeQuery(searchParams.get("q"));
+  const rawType = searchParams.get("type");
+  const filterType: "manga" | "manhwa" | null =
+    rawType === "manga" || rawType === "manhwa" ? rawType : null;
+
   const isRecommendations = mode === "recommendations" || q.length === 0;
+  const includeManga = filterType === null || filterType === "manga";
+  const includeManhwa = filterType === null || filterType === "manhwa";
 
   try {
     if (isRecommendations) {
-      const mangaQuery = buildBaseQuery(5, ["ja"]);
-      mangaQuery.append("order[followedCount]", "desc");
+      const tasks: Array<Promise<MangaDexMangaListResponse>> = [];
+      const types: Array<"manga" | "manhwa"> = [];
 
-      const manhwaQuery = buildBaseQuery(5, ["ko", "zh"]);
-      manhwaQuery.append("order[followedCount]", "desc");
+      if (includeManga) {
+        const mangaQuery = buildBaseQuery(filterType ? 6 : 5, ["ja"]);
+        mangaQuery.append("order[followedCount]", "desc");
+        tasks.push(
+          mangadexFetch<MangaDexMangaListResponse>(
+            `https://api.mangadex.org/manga?${mangaQuery.toString()}`,
+            { ttlMs: CACHE_TTL_MS },
+          ),
+        );
+        types.push("manga");
+      }
 
-      const [mangaRes, manhwaRes] = await Promise.allSettled([
-        mangadexFetch<MangaDexMangaListResponse>(
-          `https://api.mangadex.org/manga?${mangaQuery.toString()}`,
-          { ttlMs: CACHE_TTL_MS },
-        ),
-        mangadexFetch<MangaDexMangaListResponse>(
-          `https://api.mangadex.org/manga?${manhwaQuery.toString()}`,
-          { ttlMs: CACHE_TTL_MS },
-        ),
-      ]);
+      if (includeManhwa) {
+        const manhwaQuery = buildBaseQuery(filterType ? 6 : 5, ["ko", "zh"]);
+        manhwaQuery.append("order[followedCount]", "desc");
+        tasks.push(
+          mangadexFetch<MangaDexMangaListResponse>(
+            `https://api.mangadex.org/manga?${manhwaQuery.toString()}`,
+            { ttlMs: CACHE_TTL_MS },
+          ),
+        );
+        types.push("manhwa");
+      }
 
-      const mangas =
-        mangaRes.status === "fulfilled"
-          ? mapItems(mangaRes.value, "manga").map((x) => x.item)
-          : [];
-      const manhwas =
-        manhwaRes.status === "fulfilled"
-          ? mapItems(manhwaRes.value, "manhwa").map((x) => x.item)
-          : [];
+      const settled = await Promise.allSettled(tasks);
+      const lists: SearchApiItem[][] = settled.map((res, idx) =>
+        res.status === "fulfilled"
+          ? mapItems(res.value, types[idx]).map((x) => x.item)
+          : [],
+      );
 
       const interleaved: SearchApiItem[] = [];
       const seen = new Set<string>();
-      const maxLen = Math.max(mangas.length, manhwas.length);
+      const maxLen = Math.max(0, ...lists.map((l) => l.length));
 
       for (let i = 0; i < maxLen && interleaved.length < 6; i++) {
-        const m = mangas[i];
-        if (m && !seen.has(`${m.type}:${m.id}`)) {
-          seen.add(`${m.type}:${m.id}`);
-          interleaved.push(m);
-        }
-        const w = manhwas[i];
-        if (w && interleaved.length < 6 && !seen.has(`${w.type}:${w.id}`)) {
-          seen.add(`${w.type}:${w.id}`);
-          interleaved.push(w);
+        for (const list of lists) {
+          const entry = list[i];
+          if (
+            entry &&
+            interleaved.length < 6 &&
+            !seen.has(`${entry.type}:${entry.id}`)
+          ) {
+            seen.add(`${entry.type}:${entry.id}`);
+            interleaved.push(entry);
+          }
         }
       }
 
@@ -246,34 +265,44 @@ export async function GET(request: Request) {
       );
     }
 
-    const mangaQuery = buildBaseQuery(10, ["ja"], q);
-    mangaQuery.append("order[relevance]", "desc");
+    const tasks: Array<Promise<MangaDexMangaListResponse>> = [];
+    const types: Array<"manga" | "manhwa"> = [];
 
-    const manhwaQuery = buildBaseQuery(10, ["ko", "zh"], q);
-    manhwaQuery.append("order[relevance]", "desc");
+    if (includeManga) {
+      const mangaQuery = buildBaseQuery(10, ["ja"], q);
+      mangaQuery.append("order[relevance]", "desc");
+      tasks.push(
+        mangadexFetch<MangaDexMangaListResponse>(
+          `https://api.mangadex.org/manga?${mangaQuery.toString()}`,
+          { ttlMs: CACHE_TTL_MS },
+        ),
+      );
+      types.push("manga");
+    }
 
-    const [mangaRes, manhwaRes] = await Promise.allSettled([
-      mangadexFetch<MangaDexMangaListResponse>(
-        `https://api.mangadex.org/manga?${mangaQuery.toString()}`,
-        { ttlMs: CACHE_TTL_MS },
-      ),
-      mangadexFetch<MangaDexMangaListResponse>(
-        `https://api.mangadex.org/manga?${manhwaQuery.toString()}`,
-        { ttlMs: CACHE_TTL_MS },
-      ),
-    ]);
+    if (includeManhwa) {
+      const manhwaQuery = buildBaseQuery(10, ["ko", "zh"], q);
+      manhwaQuery.append("order[relevance]", "desc");
+      tasks.push(
+        mangadexFetch<MangaDexMangaListResponse>(
+          `https://api.mangadex.org/manga?${manhwaQuery.toString()}`,
+          { ttlMs: CACHE_TTL_MS },
+        ),
+      );
+      types.push("manhwa");
+    }
 
-    const mangaScored =
-      mangaRes.status === "fulfilled"
-        ? mapItems(mangaRes.value, "manga", q)
-        : [];
-    const manhwaScored =
-      manhwaRes.status === "fulfilled"
-        ? mapItems(manhwaRes.value, "manhwa", q)
-        : [];
+    const settled = await Promise.allSettled(tasks);
+    const combined: Array<{ item: SearchApiItem; score: number }> = [];
+
+    settled.forEach((res, idx) => {
+      if (res.status === "fulfilled") {
+        combined.push(...mapItems(res.value, types[idx], q));
+      }
+    });
 
     const deduped = new Map<string, { item: SearchApiItem; score: number }>();
-    for (const entry of [...mangaScored, ...manhwaScored]) {
+    for (const entry of combined) {
       const key = `${entry.item.type}:${entry.item.id}`;
       const existing = deduped.get(key);
       if (!existing || entry.score > existing.score) {
@@ -290,7 +319,6 @@ export async function GET(request: Request) {
       .slice(0, 8)
       .map((entry) => entry.item);
 
-    // Respaldo por si el filtro de similitud es demasiado estricto en consultas cortas
     const fallback =
       ranked.length > 0
         ? ranked

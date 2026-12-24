@@ -22,7 +22,8 @@ export default function Footer() {
   const { isAuthenticated } = useAuth();
   const currentYear = new Date().getFullYear();
 
-  const isManhwa = pathname.startsWith("/manhwas");
+  const isManhwa =
+    pathname.startsWith("/biblioteca/manhwas") || pathname.startsWith("/manhwas");
 
   const theme = isManhwa
     ? {
@@ -96,7 +97,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/mangas"
+                  href="/biblioteca/mangas"
                   className={`inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-150 ${theme.hover}`}
                 >
                   <BookOpen className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
@@ -105,7 +106,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/manhwas"
+                  href="/biblioteca/manhwas"
                   className={`inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-150 ${theme.hover}`}
                 >
                   <Layers className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />

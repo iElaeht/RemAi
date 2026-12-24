@@ -1,142 +1,72 @@
-// api/manhwas/route.ts
 import { NextResponse } from "next/server";
-import { mangadexFetch, mangaCoverUrl } from "@/lib/mangadex-cache";
-import type {
-  MangaDexMangaListResponse,
-  MangaDexStatisticsResponse,
-} from "@/lib/mangadex-cache";
+import {
+  CATALOG_PAGE_SIZE,
+  fetchCatalogFromRequest,
+} from "@/lib/biblioteca/catalogService";
 
-// Forzamos que la ruta sea dinámica para evitar problemas con caché estática en Vercel
 export const dynamic = "force-dynamic";
 
-// Interfaces para tipar la respuesta de la API de MangaDex
-interface ManhwaAttributes {
-  title: Record<string, string>;
-  contentRating: string;
-  status: string; // "ongoing", "completed", etc.
-  originalLanguage: string;
-  tags: { attributes: { name: { en: string } } }[];
-}
+const MAX_MANGADEX_OFFSET = 10000;
 
-interface ManhwaRelationship {
-  type: string;
-  attributes?: { fileName?: string; name?: string };
-}
-
-interface ManhwaData {
-  id: string;
-  attributes: ManhwaAttributes;
-  relationships: ManhwaRelationship[];
+function resolveLimit(searchParams: URLSearchParams): number {
+  const rawLimit = Number.parseInt(searchParams.get("limit") || "", 10);
+  if (!Number.isFinite(rawLimit) || rawLimit <= 0) {
+    return CATALOG_PAGE_SIZE;
+  }
+  return Math.min(Math.max(rawLimit, 1), 100);
 }
 
 export async function GET(request: Request) {
-  // 1. Capturamos los parámetros de búsqueda de la URL
-  const { searchParams } = new URL(request.url);
-  const page = parseInt(searchParams.get("page") || "1");
-  const search = searchParams.get("search") || "";
-  const tags = searchParams.get("tags") || "";
-  const sort = searchParams.get("sort") || "latestUploadedChapter";
-  const status = searchParams.get("status") || "all";
-
-  // 2. Configuración de paginación (18 elementos por página)
-  const limit = 24;
-  const offset = (Math.max(1, page) - 1) * limit;
-
-  // 3. Construcción de los parámetros de consulta para MangaDex
-  const query = new URLSearchParams({
-    limit: limit.toString(),
-    offset: Math.min(offset, 10000 - limit).toString(),
-  });
-
-  // Solicitamos relaciones necesarias (autor y portada)
-  query.append("includes[]", "author");
-  query.append("includes[]", "cover_art");
-
-  // FILTRO CLAVE: Exclusivo para manhwas de origen coreano ("ko y zh")
-  query.append("originalLanguage[]", "ko");
-  query.append("originalLanguage[]", "zh");
-
-  // Opcional: También puedes asegurar que incluya la etiqueta de formato Webtoon si lo deseas
-  // query.append("includedTags[]", "02323315-5bb5-486c-9942-c1676704d31f"); // ID de Webtoon en MangaDex
-
-  // Restricciones de contenido permitidas
-  ["safe", "suggestive", "erotica", "pornographic"].forEach((r) =>
-    query.append("contentRating[]", r),
-  );
-
-  // Idiomas de traducción admitidos
-  ["es", "en", "ja", "ko", "zh"].forEach((lang) =>
-    query.append("availableTranslatedLanguage[]", lang),
-  );
-
-  // Aplicar búsqueda por título si existe
-  if (search) query.append("title", search);
-
-  // Aplicar filtros por etiquetas (géneros) si existen
-  if (tags)
-    tags
-      .split(",")
-      .forEach((t) => t.trim() && query.append("includedTags[]", t.trim()));
-
-  // Criterios de ordenamiento
-  if (sort === "latestUploadedChapter") {
-    query.append("order[latestUploadedChapter]", "desc");
-  } else if (sort === "rating") {
-    query.append("order[rating]", "desc");
-  } else if (sort === "followedCount") {
-    query.append("order[followedCount]", "desc");
-  }
-
-  // Filtro por estado de publicación
-  if (status !== "all") {
-    query.append("status[]", status);
-  }
-
   try {
-    // 4. Petición principal a la API de MangaDex con caché optimizada (5 minutos)
-    const data = await mangadexFetch<MangaDexMangaListResponse>(
-      `https://api.mangadex.org/manga?${query.toString()}`,
-      { ttlMs: 300000 },
+    const { searchParams } = new URL(request.url);
+    const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+    const limit = CATALOG_PAGE_SIZE;
+    const requestedLimit = resolveLimit(searchParams);
+    const maxConsultablePages = Math.max(
+      1,
+      Math.floor(MAX_MANGADEX_OFFSET / limit),
     );
 
-    if (!data.data || data.data.length === 0) {
-      return NextResponse.json({ results: [], totalPages: 0 });
+    if (page > maxConsultablePages) {
+      return NextResponse.json(
+        {
+          results: [],
+          total: 0,
+          totalPages: maxConsultablePages,
+          maxConsultablePages,
+          limit: requestedLimit,
+          outOfRange: true,
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     }
 
-    // 5. Recolectar IDs para pedir estadísticas con su propio caché de 5 minutos
-    const manhwaIds = data.data.map((m: ManhwaData) => m.id);
-    const statsData = await mangadexFetch<MangaDexStatisticsResponse>(
-      `https://api.mangadex.org/statistics/manga?${manhwaIds.map((id: string) => `manga[]=${id}`).join("&")}`,
-      { ttlMs: 300000 },
+    const payload = await fetchCatalogFromRequest(request, "manhwa");
+    return NextResponse.json(
+      {
+        ...payload,
+        maxConsultablePages,
+        outOfRange: false,
+      },
+      { headers: { "Cache-Control": "no-store" } },
     );
-
-    // 6. Mapear y formatear los resultados finales
-    const formattedResults = data.data.map((manhwa: ManhwaData) => {
-      const coverRel = manhwa.relationships.find((r) => r.type === "cover_art");
-      const authorRel = manhwa.relationships.find((r) => r.type === "author");
-      const stats = statsData.statistics?.[manhwa.id]?.rating?.average;
-
-      const fileName = coverRel?.attributes?.fileName;
-
-      return {
-        id: manhwa.id,
-        title:
-          manhwa.attributes.title.en ||
-          Object.values(manhwa.attributes.title)[0] ||
-          "Sin título",
-        cover: fileName ? mangaCoverUrl(manhwa.id, fileName) : "",
-        tags: manhwa.attributes.tags?.map((t) => t.attributes.name.en) || [],
-        author: authorRel?.attributes?.name || "Autor desconocido",
-        rating: stats ? stats.toFixed(1) : "0.0",
-        status: manhwa.attributes.status,
-      };
-    });
-
-    return NextResponse.json({
-      results: formattedResults,
-      totalPages: Math.min(Math.ceil((data.total || 0) / limit), 555),
-    });
-  } catch (error) {
-    return NextResponse.json({ results: [] }, { status: 500 });
+  } catch (err) {
+    console.error("[api/manhwas] Error al consultar catálogo:", err);
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "Error interno al consultar el catálogo de manhwas.";
+    return NextResponse.json(
+      {
+        results: [],
+        total: 0,
+        totalPages: 0,
+        outOfRange: false,
+        error: message,
+      },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

@@ -8,6 +8,8 @@ const isPublicRoute = createRouteMatcher([
   "/register",
   "/forgot-password",
   "/discover",
+  "/biblioteca",
+  "/biblioteca/(.*)",
   "/mangas",
   "/mangas/(.*)",
   "/manhwas",

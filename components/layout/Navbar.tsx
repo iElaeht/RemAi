@@ -376,9 +376,12 @@ export default function Navbar() {
 
   const isActive = (path: string) => pathname === path;
 
-  const isManhwa = pathname.startsWith("/manhwas");
+  const isManhwaSection =
+    pathname.startsWith("/biblioteca/manhwas") || pathname.startsWith("/manhwas");
+  const isMangaSection =
+    pathname.startsWith("/biblioteca/mangas") || pathname.startsWith("/mangas");
 
-  const theme = isManhwa
+  const theme = isManhwaSection
     ? {
         navBg: "bg-[#05041A]/78",
         border: "border-[#BF0603]/30",
@@ -404,7 +407,7 @@ export default function Navbar() {
         searchUnderline: "border-[#B1E5F2]/40 focus-within:border-[#EFFFFA]",
       };
 
-  const LibraryIcon = isActive("/manhwas") ? Book : BookOpen;
+  const LibraryIcon = isManhwaSection ? Book : BookOpen;
 
   const handleMobileFavoritesClick = (e: React.MouseEvent) => {
     if (!isSignedIn) {
@@ -501,9 +504,7 @@ export default function Navbar() {
                   setIsLibraryOpen((prev) => !prev);
                 }}
                 className={`${navItemClass(
-                  isLibraryOpen ||
-                    pathname.includes("/mangas") ||
-                    pathname.includes("/manhwas"),
+                  isLibraryOpen || isMangaSection || isManhwaSection,
                 )} cursor-pointer`}
               >
                 <LibraryIcon size={15} />
@@ -528,11 +529,11 @@ export default function Navbar() {
                   className={`flex flex-col py-2 ${theme.dropdownBg} shadow-xl shadow-black/50 backdrop-blur-xl`}
                 >
                   <Link
-                    href="/mangas"
+                    href="/biblioteca/mangas"
                     role="menuitem"
                     onClick={closeAllMenus}
                     className={`group flex items-center gap-3 px-4 py-2.5 text-sm transition-colors duration-150 ${
-                      isActive("/mangas")
+                      isMangaSection
                         ? "border-l-2 border-[#B1E5F2] text-[#EFFFFA]"
                         : "border-l-2 border-transparent text-neutral-300 hover:border-[#B1E5F2]/60 hover:text-[#EFFFFA]"
                     }`}
@@ -552,11 +553,11 @@ export default function Navbar() {
                   <div className="mx-4 h-px bg-[#EFFFFA]/10" />
 
                   <Link
-                    href="/manhwas"
+                    href="/biblioteca/manhwas"
                     role="menuitem"
                     onClick={closeAllMenus}
                     className={`group flex items-center gap-3 px-4 py-2.5 text-sm transition-colors duration-150 ${
-                      isActive("/manhwas")
+                      isManhwaSection
                         ? "border-l-2 border-[#BF0603] text-[#EFFFFA]"
                         : "border-l-2 border-transparent text-neutral-300 hover:border-[#BF0603]/70 hover:text-[#EFFFFA]"
                     }`}
@@ -737,7 +738,7 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Buscador Mobile (sin blur duplicado para evitar tirones al colapsar) */}
+      {/* Buscador Mobile */}
       <NavbarSearch
         variant="mobile"
         isOpen={isSearchOpen}
@@ -798,13 +799,13 @@ export default function Navbar() {
               {isMobileLibraryOpen && (
                 <div className="mt-1.5 flex flex-col gap-1 border-l border-[#EFFFFA]/15 pl-6">
                   <Link
-                    href="/mangas"
+                    href="/biblioteca/mangas"
                     onClick={() => {
                       closeAllMenus();
                       setIsMobileLibraryOpen(false);
                     }}
                     className={`flex items-center gap-2.5 px-2 py-1.5 text-sm transition-colors ${
-                      isActive("/mangas")
+                      isMangaSection
                         ? "font-semibold text-[#B1E5F2]"
                         : "text-neutral-400 hover:text-[#EFFFFA]"
                     }`}
@@ -813,13 +814,13 @@ export default function Navbar() {
                     <span>Mangas</span>
                   </Link>
                   <Link
-                    href="/manhwas"
+                    href="/biblioteca/manhwas"
                     onClick={() => {
                       closeAllMenus();
                       setIsMobileLibraryOpen(false);
                     }}
                     className={`flex items-center gap-2.5 px-2 py-1.5 text-sm transition-colors ${
-                      isActive("/manhwas")
+                      isManhwaSection
                         ? "font-semibold text-[#ff6b68]"
                         : "text-neutral-400 hover:text-[#EFFFFA]"
                     }`}

@@ -1,4 +1,5 @@
 'use client';
+
 import { usePathname } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -6,116 +7,141 @@ interface PaginationProps {
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
-  disabled: boolean;
+  disabled?: boolean;
 }
 
-export default function Pagination({ currentPage, totalPages, onPageChange, disabled }: PaginationProps) {
-  const pathname = usePathname();
-  const isManhwa = pathname.startsWith("/manhwas");
-  const isManga = pathname.startsWith("/mangas");
-  const isDiscover = pathname.startsWith("/discover");
+function getCenteredWindow(
+  currentPage: number,
+  totalPages: number,
+  size = 5,
+): number[] {
+  if (totalPages <= 0) return [];
+  const count = Math.min(size, totalPages);
+  const half = Math.floor(count / 2);
 
-  // Configuración de temas y colores dinámicos
+  let start = currentPage - half;
+  let end = start + count - 1;
+
+  if (start < 1) {
+    start = 1;
+    end = count;
+  }
+
+  if (end > totalPages) {
+    end = totalPages;
+    start = Math.max(1, totalPages - count + 1);
+  }
+
+  const pages: number[] = [];
+  for (let p = start; p <= end; p++) {
+    pages.push(p);
+  }
+  return pages;
+}
+
+export default function Pagination({
+  currentPage,
+  totalPages,
+  onPageChange,
+  disabled = false,
+}: PaginationProps) {
+  const pathname = usePathname();
+
+  const isManhwa =
+    pathname.startsWith('/biblioteca/manhwas') || pathname.startsWith('/manhwas');
+  const isManga =
+    pathname.startsWith('/biblioteca/mangas') || pathname.startsWith('/mangas');
+  const isDiscover = pathname.startsWith('/discover');
+
   const theme = isManhwa
     ? {
-        activeBg: "bg-red-500",
-        btnHover: "hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400",
-        activeText: "text-red-400",
+        shell: 'border-[#BF0603]/25 bg-[#08062a]/85',
+        active: 'bg-[#3A1015] text-[#EFFFFA] border border-[#BF0603]/60',
+        idle: 'text-neutral-400 border border-transparent hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+        nav: 'text-neutral-300 hover:bg-white/[0.04] hover:text-[#EFFFFA]',
       }
     : isManga
-    ? {
-        activeBg: "bg-pink-500",
-        btnHover: "hover:bg-pink-500/10 hover:border-pink-500/30 hover:text-pink-400",
-        activeText: "text-pink-400",
-      }
-    : isDiscover
-    ? {
-        activeBg: "bg-violet-600",
-        btnHover: "hover:bg-violet-500/10 hover:border-violet-500/30 hover:text-violet-400",
-        activeText: "text-violet-400",
-      }
-    : {
-        activeBg: "bg-sky-500",
-        btnHover: "hover:bg-sky-500/10 hover:border-sky-500/30 hover:text-sky-400",
-        activeText: "text-sky-400",
-      };
+      ? {
+          shell: 'border-[#EFFFFA]/12 bg-[#08062a]/85',
+          active: 'bg-[#23274A] text-[#EFFFFA] border border-[#7E8CE0]/45',
+          idle: 'text-neutral-400 border border-transparent hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+          nav: 'text-neutral-300 hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+        }
+      : isDiscover
+        ? {
+            shell: 'border-[#EFFFFA]/12 bg-[#08062a]/85',
+            active: 'bg-[#2B234A] text-[#EFFFFA] border border-violet-400/40',
+            idle: 'text-neutral-400 border border-transparent hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+            nav: 'text-neutral-300 hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+          }
+        : {
+            shell: 'border-[#EFFFFA]/12 bg-[#08062a]/85',
+            active: 'bg-[#1D2B44] text-[#EFFFFA] border border-slate-400/40',
+            idle: 'text-neutral-400 border border-transparent hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+            nav: 'text-neutral-300 hover:bg-white/[0.04] hover:text-[#EFFFFA]',
+          };
 
-  const handlePageChange = (page: number) => {
-    onPageChange(page);
-    setTimeout(() => {
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    }, 150); 
+  if (totalPages <= 1) return null;
+
+  const goTo = (page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    if (disabled || clamped === currentPage) return;
+
+    onPageChange(clamped);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const getVisiblePages = () => {
-    const pages = [1];
-    if (currentPage > 3) pages.push(-1);
-    
-    // Hacemos que en web muestre un rango un poco más extenso (de -2 a +2 para que se vea más nutrido)
-    for (let i = Math.max(2, currentPage - 2); i <= Math.min(totalPages - 1, currentPage + 2); i++) {
-      if (i > 1 && i < totalPages) pages.push(i);
-    }
-    
-    if (currentPage < totalPages - 3) pages.push(-2);
-    if (totalPages > 1) pages.push(totalPages);
-    
-    return pages;
-  };
+  const pages = getCenteredWindow(currentPage, totalPages, 5);
 
   return (
-    <div className="flex justify-center items-center gap-3 py-8 text-neutral-400 select-none">
-      
-      {/* Botón Anterior */}
-      <button 
-        disabled={currentPage === 1 || disabled} 
-        onClick={() => handlePageChange(currentPage - 1)} 
-        className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.02] border border-white/5 transition-all duration-200 ${theme.btnHover} disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:border-white/5 disabled:hover:text-neutral-400 disabled:cursor-not-allowed cursor-pointer shadow-sm`}
-        title="Anterior"
+    <nav
+      aria-label="Paginación del catálogo"
+      className="flex select-none items-center justify-center py-8"
+    >
+      <div
+        className={`inline-flex items-center gap-1 rounded-xl border p-1 ${theme.shell}`}
       >
-        <ChevronLeft size={18} />
-        <span className="hidden sm:inline text-xs font-medium">Anterior</span>
-      </button>
+        <button
+          type="button"
+          disabled={currentPage <= 1 || disabled}
+          onClick={() => goTo(currentPage - 1)}
+          aria-label="Página anterior"
+          className={`inline-flex h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-[9px] px-2 text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${theme.nav}`}
+        >
+          <ChevronLeft size={16} />
+        </button>
 
-      {/* --- Versión Desktop (Más extensa y detallada) --- */}
-      <div className="hidden sm:flex items-center gap-1.5 mx-2 bg-white/[0.02] border border-white/5 p-1.5 rounded-2xl shadow-inner">
-        {getVisiblePages().map((page, index) => (
-          <button
-            key={index}
-            disabled={page < 0 || disabled || page === currentPage}
-            onClick={() => page > 0 && handlePageChange(page)}
-            className={`w-9 h-9 flex items-center justify-center rounded-xl text-xs font-medium transition-all ${
-              currentPage === page 
-                ? `${theme.activeBg} text-white font-bold shadow-md scale-105` 
-                : page < 0 
-                  ? 'cursor-default text-neutral-600' 
-                  : 'hover:bg-white/10 hover:text-white cursor-pointer'
-            } ${disabled ? 'cursor-not-allowed' : ''}`}
-          >
-            {page < 0 ? '...' : page}
-          </button>
-        ))}
+        <div className="flex items-center gap-0.5">
+          {pages.map((page) => {
+            const isActive = page === currentPage;
+            return (
+              <button
+                key={page}
+                type="button"
+                disabled={disabled || isActive}
+                onClick={() => goTo(page)}
+                aria-label={`Página ${page}`}
+                aria-current={isActive ? 'page' : undefined}
+                className={`h-[34px] min-w-[34px] rounded-[9px] px-2.5 text-[13px] font-medium transition-colors disabled:cursor-default sm:min-w-[36px] ${
+                  isActive ? theme.active : `cursor-pointer ${theme.idle}`
+                }`}
+              >
+                {page}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          disabled={currentPage >= totalPages || disabled}
+          onClick={() => goTo(currentPage + 1)}
+          aria-label="Página siguiente"
+          className={`inline-flex h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-[9px] px-2 text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${theme.nav}`}
+        >
+          <ChevronRight size={16} />
+        </button>
       </div>
-
-      {/* --- Versión Móvil (Compacta n / total que te gustó) --- */}
-      <div className="flex sm:hidden items-center gap-2 mx-1 bg-white/[0.02] border border-white/5 px-4 py-2.5 rounded-xl">
-        <span className={`text-sm font-bold ${theme.activeText}`}>{currentPage}</span>
-        <span className="text-xs text-neutral-600">/</span>
-        <span className="text-xs font-medium text-neutral-400">{totalPages}</span>
-      </div>
-
-      {/* Botón Siguiente */}
-      <button 
-        disabled={currentPage >= totalPages || disabled} 
-        onClick={() => handlePageChange(currentPage + 1)} 
-        className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.02] border border-white/5 transition-all duration-200 ${theme.btnHover} disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:border-white/5 disabled:hover:text-neutral-400 disabled:cursor-not-allowed cursor-pointer shadow-sm`}
-        title="Siguiente"
-      >
-        <span className="hidden sm:inline text-xs font-medium">Siguiente</span>
-        <ChevronRight size={18} />
-      </button>
-    </div>
+    </nav>
   );
 }

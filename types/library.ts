@@ -5,4 +5,6 @@ export interface LibraryItem {
   genres: string[];
   author: string;
   rating: string;
+  status?: string;
+  contentRating?: string;
 }
