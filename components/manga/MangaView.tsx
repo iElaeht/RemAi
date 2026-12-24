@@ -13,7 +13,9 @@ import { getTagIdByName, tagToSlug } from "@/services/tagService";
 import {
   BookOpen,
   BookX,
-  Library,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   List,
   Loader2,
   Star,
@@ -21,6 +23,8 @@ import {
   User,
   X,
 } from "lucide-react";
+
+const INITIAL_MODAL_LIMIT = 6;
 
 const createSlug = (text: string) => {
   return text
@@ -55,6 +59,11 @@ const readSavedLang = (): string => {
   }
 };
 
+function parseChapterNum(ch: Chapter): number {
+  const n = Number.parseFloat(String(ch.number ?? ""));
+  return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+}
+
 interface MangaViewProps {
   manga: MangaResponse;
   userId: string | null;
@@ -72,6 +81,8 @@ export default function MangaView({
   const [lang, setLang] = useState<string>(readSavedLang);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isReadModalOpen, setIsReadModalOpen] = useState(false);
+  const [showAllStarterChapters, setShowAllStarterChapters] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showAllTitles, setShowAllTitles] = useState(false);
   const [showAllLangs, setShowAllLangs] = useState(false);
@@ -100,6 +111,56 @@ export default function MangaView({
 
   const initialLangs = availableLangs.slice(0, 3);
   const extraLangs = availableLangs.slice(3);
+
+  // Capítulos 0 o 1 disponibles (o el menor disponible si no existen 0/1)
+  const starterChapters = useMemo(() => {
+    if (chapters.length === 0) return [];
+
+    const zeroOrOne = chapters.filter((ch) => {
+      const n = parseChapterNum(ch);
+      return n === 0 || n === 1;
+    });
+
+    const pool =
+      zeroOrOne.length > 0
+        ? zeroOrOne
+        : [...chapters].sort((a, b) => parseChapterNum(a) - parseChapterNum(b));
+
+    const priority: Record<string, number> = {
+      "es-la": 0,
+      es: 1,
+      en: 2,
+    };
+
+    const deduped = new Map<string, Chapter>();
+    for (const ch of pool) {
+      const key = `${parseChapterNum(ch)}::${ch.language.toLowerCase()}`;
+      if (!deduped.has(key)) {
+        deduped.set(key, ch);
+      }
+    }
+
+    return Array.from(deduped.values())
+      .sort((a, b) => {
+        const numDiff = parseChapterNum(a) - parseChapterNum(b);
+        if (numDiff !== 0) return numDiff;
+        const pa = priority[a.language.toLowerCase()] ?? 99;
+        const pb = priority[b.language.toLowerCase()] ?? 99;
+        if (pa !== pb) return pa - pb;
+        return a.language.localeCompare(b.language);
+      })
+      .slice(0, 12);
+  }, [chapters]);
+
+  const visibleStarterChapters = useMemo(() => {
+    if (showAllStarterChapters) return starterChapters;
+    return starterChapters.slice(0, INITIAL_MODAL_LIMIT);
+  }, [starterChapters, showAllStarterChapters]);
+
+  const hiddenChaptersCount = Math.max(
+    0,
+    starterChapters.length - INITIAL_MODAL_LIMIT,
+  );
 
   useEffect(() => {
     try {
@@ -135,9 +196,9 @@ export default function MangaView({
     };
   }, [manga.id]);
 
-  // Bloqueo blindado de scroll y cierre con Escape cuando el preview de portada está abierto
+  // Bloqueo blindado de scroll y cierre con Escape para preview y modal "Seleccionar"
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!isModalOpen && !isReadModalOpen) return;
 
     const body = document.body;
     const html = document.documentElement;
@@ -160,7 +221,8 @@ export default function MangaView({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        setIsModalOpen(false);
+        if (isReadModalOpen) setIsReadModalOpen(false);
+        if (isModalOpen) setIsModalOpen(false);
       }
     };
 
@@ -173,25 +235,21 @@ export default function MangaView({
       html.style.overscrollBehavior = prevHtmlOverscroll;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isModalOpen]);
+  }, [isModalOpen, isReadModalOpen]);
 
-  const firstChapter = useMemo(() => {
-    if (chapters.length === 0) return null;
-    const priority = ["es-la", "es", "en"];
-    for (const l of priority) {
-      const found = chapters.find((ch) => ch.language.toLowerCase() === l);
-      if (found) return found;
-    }
-    return [...chapters].sort((a, b) => Number(a.number) - Number(b.number))[0];
-  }, [chapters]);
+  const navigateToChapter = (chapter: Chapter) => {
+    const mangaSlug = createSlug(manga.title);
+    setLang(chapter.language);
+    setIsReadModalOpen(false);
+    router.push(
+      `${watchBasePath}/${manga.id}/${chapter.language}/${chapter.id}/${mangaSlug}`,
+    );
+  };
 
-  const handleReadNow = () => {
-    if (firstChapter) {
-      const mangaSlug = createSlug(manga.title);
-      router.push(
-        `${watchBasePath}/${manga.id}/${firstChapter.language}/${firstChapter.id}/${mangaSlug}`,
-      );
-    }
+  const handleOpenReadModal = () => {
+    if (loading || starterChapters.length === 0) return;
+    setShowAllStarterChapters(false);
+    setIsReadModalOpen(true);
   };
 
   const handleTagClick = (tag: string) => {
@@ -289,7 +347,7 @@ export default function MangaView({
             </div>
           )}
 
-          {/* IDIOMAS DISPONIBLES (texto plano vertical, sin selector) */}
+          {/* IDIOMAS DISPONIBLES */}
           {availableLangs.length > 0 && (
             <div className="w-full space-y-2.5">
               <h3 className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1 flex items-center gap-2">
@@ -372,7 +430,6 @@ export default function MangaView({
               {manga.title}
             </h1>
 
-            {/* Autor, Estado y Calificación en vertical */}
             <div className="flex flex-col gap-2 text-xs sm:text-sm text-gray-400">
               <div className="flex items-center gap-2">
                 <User size={15} className="text-gray-500 shrink-0" />
@@ -418,7 +475,7 @@ export default function MangaView({
             </div>
           </div>
 
-          {/* GENEROS Y CATEGORÍAS (compactos, sin dots) */}
+          {/* GÉNEROS Y CATEGORÍAS */}
           {manga.tags && manga.tags.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-gray-500 px-0.5">
@@ -448,16 +505,16 @@ export default function MangaView({
             <MangaDetailsContainer manga={manga} />
           </div>
 
-          {/* ACCIONES: Leer -> Capítulos -> Añadir a favoritos (estilo plano con subrayado/dot) */}
+          {/* ACCIONES: Leer -> Capítulos -> Añadir a favoritos */}
           <div className="flex flex-col gap-4 mt-8 pt-6 border-t border-white/5">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-6 w-full">
-              {/* 1. Leer (principal, sin caja: subrayado rosa + dot) */}
+              {/* 1. Leer (abre modal "Seleccionar") */}
               <button
                 type="button"
-                onClick={handleReadNow}
-                disabled={loading || !firstChapter}
+                onClick={handleOpenReadModal}
+                disabled={loading || starterChapters.length === 0}
                 className={`group relative inline-flex items-center justify-center gap-2 px-2 py-2.5 text-sm font-bold tracking-wide transition-colors w-full sm:w-auto ${
-                  loading || !firstChapter
+                  loading || starterChapters.length === 0
                     ? "text-neutral-600 cursor-not-allowed"
                     : "cursor-pointer text-white hover:text-pink-400"
                 }`}
@@ -478,7 +535,9 @@ export default function MangaView({
                 )}
                 <span
                   className={`hidden sm:flex items-center gap-1.5 absolute inset-x-0 -bottom-[1px] transition-opacity ${
-                    loading || !firstChapter ? "opacity-25" : "opacity-100"
+                    loading || starterChapters.length === 0
+                      ? "opacity-25"
+                      : "opacity-100"
                   }`}
                 >
                   <span className="h-[2px] flex-1 rounded-[1px] bg-pink-500 shadow-[0_0_10px_rgba(236,72,153,0.65)]" />
@@ -486,7 +545,7 @@ export default function MangaView({
                 </span>
               </button>
 
-              {/* 2. Capítulos (ícono List original, subrayado neutro) */}
+              {/* 2. Capítulos */}
               <button
                 type="button"
                 onClick={() => setIsSidebarOpen(true)}
@@ -499,7 +558,10 @@ export default function MangaView({
               >
                 {loading ? (
                   <>
-                    <Loader2 size={17} className="animate-spin text-neutral-400" />
+                    <Loader2
+                      size={17}
+                      className="animate-spin text-neutral-400"
+                    />
                     <span>Cargando...</span>
                   </>
                 ) : (
@@ -534,7 +596,8 @@ export default function MangaView({
                     Sin capítulos por ahora
                   </span>
                   <span className="text-neutral-400 text-xs">
-                    Aún no hay episodios publicados para este título. Puedes guardarlo en favoritos para revisarlo luego.
+                    Aún no hay episodios publicados para este título. Puedes
+                    guardarlo en favoritos para revisarlo luego.
                   </span>
                 </div>
               </div>
@@ -542,6 +605,117 @@ export default function MangaView({
           </div>
         </div>
       </div>
+
+      {/* Modal "Seleccionar" (6 filas por defecto, Mostrar más, scroll aislado) */}
+      {isReadModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Seleccionar capítulo e idioma"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4 overscroll-contain"
+          onClick={() => setIsReadModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[82vh] flex flex-col rounded-lg bg-[#0e1526] border border-white/10 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <span className="w-[3px] h-4 rounded-[1px] bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.45)]" />
+                <h3 className="text-sm font-bold text-white tracking-wide">
+                  Seleccionar
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsReadModalOpen(false)}
+                aria-label="Cerrar selector"
+                className="cursor-pointer p-1.5 rounded-md text-neutral-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-2">
+              {visibleStarterChapters.map((ch) => {
+                const info = LANG_MAP[ch.language] || {
+                  name: ch.language.toUpperCase(),
+                  flag: "🌐",
+                };
+                const titleText =
+                  (ch.title ?? "").trim() ||
+                  (ch.groupName ?? "").trim() ||
+                  "Sin título";
+
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => navigateToChapter(ch)}
+                    className="cursor-pointer relative w-full flex items-center justify-between gap-3 px-4 py-3 rounded-md bg-[#131b2e]/90 hover:bg-[#1a1d2e] border border-white/5 hover:border-rose-500/35 text-left transition-all duration-150 group overflow-hidden active:scale-[0.995]"
+                  >
+                    <span className="absolute left-0 inset-y-0 w-[3px] bg-rose-500/80 group-hover:bg-rose-400 group-hover:shadow-[0_0_10px_rgba(244,63,94,0.5)] transition-all" />
+
+                    <div className="flex flex-col gap-1 min-w-0 pl-1">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-bold text-neutral-100 tabular-nums shrink-0">
+                          Cap. {ch.number}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="text-sm font-black text-rose-400 drop-shadow-[0_0_6px_rgba(244,63,94,0.45)] shrink-0 transition-transform duration-150 group-hover:scale-110"
+                        >
+                          |
+                        </span>
+                        <span
+                          className="text-xs sm:text-sm font-semibold text-white group-hover:text-rose-100 transition-colors truncate"
+                          title={titleText}
+                        >
+                          {titleText}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-neutral-400 inline-flex items-center gap-1.5 truncate">
+                        <span className="shrink-0">{info.flag}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                          {ch.language}
+                        </span>
+                        <span className="text-neutral-600">·</span>
+                        <span className="truncate">{info.name}</span>
+                      </p>
+                    </div>
+
+                    <ChevronRight
+                      size={16}
+                      className="text-neutral-500 group-hover:text-rose-400 group-hover:translate-x-1 transition-all shrink-0"
+                    />
+                  </button>
+                );
+              })}
+
+              {hiddenChaptersCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllStarterChapters((prev) => !prev)}
+                  className="cursor-pointer w-full mt-1 py-2.5 px-4 rounded-md border border-white/10 hover:border-rose-500/35 bg-white/[0.02] hover:bg-rose-500/[0.08] text-xs font-semibold text-neutral-300 hover:text-rose-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  {showAllStarterChapters ? (
+                    <>
+                      <ChevronUp size={15} />
+                      <span>Mostrar menos</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown size={15} />
+                      <span>Mostrar más ({hiddenChaptersCount})</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Imagen */}
       {isModalOpen && (

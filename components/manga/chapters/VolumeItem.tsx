@@ -1,8 +1,15 @@
-'use client';
-import { usePathname } from 'next/navigation';
-import { ChevronDown, CheckCircle2, Bookmark } from 'lucide-react';
-import { VolumeGroup } from '@/utils/mangaUtils';
-import { createSlug } from '@/utils/slugUtils';
+"use client";
+
+import { usePathname } from "next/navigation";
+import {
+  ChevronDown,
+  ChevronRight,
+  CheckCircle2,
+  Layers,
+  BookOpen,
+} from "lucide-react";
+import { VolumeGroup } from "@/utils/mangaUtils";
+import { createSlug } from "@/utils/slugUtils";
 
 interface Props {
   group: VolumeGroup;
@@ -12,67 +19,148 @@ interface Props {
   mangaTitle: string;
 }
 
-export default function VolumeItem({ group, isOpen, onToggle, mangaId, mangaTitle }: Props) {
+export default function VolumeItem({
+  group,
+  isOpen,
+  onToggle,
+  mangaId,
+  mangaTitle,
+}: Props) {
   const pathname = usePathname();
   const mangaSlug = createSlug(mangaTitle);
+  const mediaType = pathname?.includes("/manhwa") ? "manhwa" : "manga";
 
-  // Detecta correctamente si la URL pertenece a "manhwa" o a "manga" sin importar si está en /details/ o /watch/
-  const mediaType = pathname?.includes('/manhwa') ? 'manhwa' : 'manga';
+  const volumeLabel =
+    group.volume === "Sin Volumen"
+      ? "Otros Capítulos"
+      : `Volumen ${group.volume}`;
 
   return (
     <div className="border-b border-white/5 last:border-none">
-      {/* Encabezado del Volumen */}
+      {/* Encabezado del Volumen con Layers */}
       <button
+        type="button"
+        aria-expanded={isOpen}
         onClick={onToggle}
-        className="w-full py-3.5 flex items-center justify-between group transition-all hover:bg-white/[0.02] px-2.5 rounded-xl cursor-pointer"
+        className={`relative w-full py-3 flex items-center justify-between gap-3 group transition-colors px-2.5 rounded-lg cursor-pointer ${
+          isOpen ? "bg-white/[0.03]" : "hover:bg-white/[0.02]"
+        }`}
       >
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg transition-colors ${isOpen ? 'bg-red-500/10 text-red-400' : 'bg-white/5 text-neutral-400 group-hover:text-neutral-200'}`}>
-            <Bookmark size={16} />
+        {isOpen && (
+          <span className="absolute left-0 inset-y-2 w-[2px] rounded-r bg-rose-500/80" />
+        )}
+
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`h-8 w-8 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+              isOpen
+                ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                : "bg-[#0e1526] border-white/10 text-neutral-400 group-hover:text-neutral-200 group-hover:border-white/20"
+            }`}
+          >
+            <Layers size={15} />
           </div>
-          <div className="flex flex-col items-start gap-0.5">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-neutral-200 group-hover:text-white transition-colors">
-                {group.volume === 'Sin Volumen' ? 'Otros Capítulos' : `Volumen ${group.volume}`}
+
+          <div className="flex flex-col items-start gap-0.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold text-neutral-100 group-hover:text-white tracking-tight truncate">
+                {volumeLabel}
               </span>
-              {group.isComplete && <CheckCircle2 size={14} className="text-emerald-400" />}
+              {group.isComplete && (
+                <CheckCircle2
+                  size={13}
+                  className="text-emerald-400 shrink-0"
+                />
+              )}
             </div>
-            <span className="text-[11px] text-neutral-400 font-medium">
-              {group.count} {group.count === 1 ? 'capítulo' : 'capítulos'}
-            </span>
+
+            <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 tabular-nums">
+              <span>
+                {group.count} {group.count === 1 ? "capítulo" : "capítulos"}
+              </span>
+              {group.range && (
+                <>
+                  <span className="text-neutral-600">·</span>
+                  <span className="text-neutral-500 truncate">
+                    {group.range}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        
-        <ChevronDown 
-          size={16} 
-          className={`text-neutral-500 transition-transform duration-300 group-hover:text-neutral-300 ${isOpen ? 'rotate-180 text-red-400' : ''}`} 
+
+        <ChevronDown
+          size={16}
+          className={`text-neutral-500 transition-transform duration-200 shrink-0 ${
+            isOpen
+              ? "rotate-180 text-rose-400"
+              : "group-hover:text-neutral-300"
+          }`}
         />
       </button>
 
-      {/* Grid de Capítulos */}
-      <div 
-        className={`grid transition-all duration-300 ease-in-out ${
-          isOpen ? 'grid-rows-[1fr] opacity-100 pb-2' : 'grid-rows-[0fr] opacity-0'
+      {/* Lista de Capítulos en fila */}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+          isOpen
+            ? "grid-rows-[1fr] opacity-100 pb-3"
+            : "grid-rows-[0fr] opacity-0"
         }`}
       >
-        <div className="overflow-hidden">
-          <div className="grid grid-cols-4 gap-2 pt-1 px-2">
-            {group.chapters.map((ch) => (
-              <a
-                key={ch.id}
-                // Ahora generará correctamente /watch/manhwa/... o /watch/manga/... según corresponda
-                href={`/watch/${mediaType}/${mangaId}/${ch.language || 'es'}/${ch.id}/${mangaSlug}`}
-                className="flex flex-col items-center justify-center py-2.5 px-1 bg-[#090d16] border border-white/5 rounded-xl 
-                           hover:border-red-500/40 hover:bg-[#121929] transition-all duration-200 group/chapter cursor-pointer"
-              >
-                <div className="flex items-center gap-0.5 text-neutral-500 group-hover/chapter:text-red-400 transition-colors mb-0.5">
-                  <span className="text-[9px] uppercase tracking-wider font-semibold">Cap</span>
-                </div>
-                <span className="text-xs font-bold text-neutral-300 group-hover/chapter:text-white transition-colors">
-                  {ch.number || '0'}
-                </span>
-              </a>
-            ))}
+        <div className="min-h-0 overflow-hidden">
+          <div
+            className={`flex flex-col gap-1.5 pt-1.5 px-1.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+              isOpen ? "translate-y-0" : "-translate-y-1.5"
+            }`}
+          >
+            {group.chapters.map((ch) => {
+              const chLang = encodeURIComponent(ch.language || "es");
+              const subtitle =
+                (ch.title ?? "").trim() || (ch.groupName ?? "").trim() || "";
+
+              return (
+                <a
+                  key={ch.id}
+                  href={`/watch/${mediaType}/${mangaId}/${chLang}/${ch.id}/${mangaSlug}`}
+                  className="relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-md bg-[#0e1526]/90 hover:bg-[#161c30] border border-white/5 hover:border-rose-500/35 transition-all duration-150 group/chapter overflow-hidden active:scale-[0.995]"
+                >
+                  <span className="absolute left-0 inset-y-0 w-[2.5px] bg-rose-500/75 group-hover/chapter:bg-rose-400 group-hover/chapter:shadow-[0_0_10px_rgba(244,63,94,0.5)] transition-all" />
+
+                  <div className="flex items-center gap-2 min-w-0 pl-1">
+                    <BookOpen
+                      size={13}
+                      className="text-neutral-500 group-hover/chapter:text-rose-400 transition-colors shrink-0"
+                    />
+                    <span className="text-xs font-bold text-neutral-100 tabular-nums shrink-0">
+                      Cap. {ch.number || "0"}
+                    </span>
+
+                    {subtitle && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="text-xs font-black text-rose-400/90 drop-shadow-[0_0_6px_rgba(244,63,94,0.4)] shrink-0"
+                        >
+                          |
+                        </span>
+                        <span
+                          className="text-xs text-neutral-400 group-hover/chapter:text-neutral-200 transition-colors truncate"
+                          title={subtitle}
+                        >
+                          {subtitle}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <ChevronRight
+                    size={14}
+                    className="text-neutral-600 group-hover/chapter:text-rose-400 group-hover/chapter:translate-x-0.5 transition-all shrink-0"
+                  />
+                </a>
+              );
+            })}
           </div>
         </div>
       </div>
