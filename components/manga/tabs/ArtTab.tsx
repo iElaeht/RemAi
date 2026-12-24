@@ -1,7 +1,17 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Image from "next/image";
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Download,
+  ImageOff,
+  Languages,
+  Layers,
+  X,
+} from "lucide-react";
 import { MangaCover } from "@/types/mangadex";
 import { getImageUrl } from "@/utils/image";
 
@@ -10,38 +20,111 @@ interface ArtTabProps {
   mangaTitle?: string;
 }
 
-export default function ArtTab({
-  covers = [],
-  mangaTitle = "Manga",
-}: ArtTabProps) {
-  const [selectedLocale, setSelectedLocale] = useState<string | null>("ja");
+type SortOrder = "asc" | "desc";
+
+const LOCALE_NAMES: Record<string, string> = {
+  ja: "Japonés",
+  en: "Inglés",
+  es: "Español",
+  "es-la": "Español (Latino)",
+  ko: "Coreano",
+  zh: "Chino",
+  "pt-br": "Portugués",
+  fr: "Francés",
+};
+
+function parseVolumeOrder(volume?: string | null): number | null {
+  if (!volume || volume === "Extra") return null;
+  const num = Number.parseFloat(volume);
+  return Number.isFinite(num) ? num : null;
+}
+
+function compareCovers(a: MangaCover, b: MangaCover, order: SortOrder): number {
+  const volA = parseVolumeOrder(a.volume);
+  const volB = parseVolumeOrder(b.volume);
+
+  if (volA === null && volB === null) {
+    return (a.volume || "").localeCompare(b.volume || "");
+  }
+  if (volA === null) return 1;
+  if (volB === null) return -1;
+
+  return order === "asc" ? volA - volB : volB - volA;
+}
+
+function ArtTabContent({
+  covers,
+  mangaTitle,
+}: {
+  covers: MangaCover[];
+  mangaTitle: string;
+}) {
+  const [selectedLocale, setSelectedLocale] = useState<string | null>(() =>
+    covers.some((c) => c.locale === "ja") ? "ja" : null,
+  );
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [isOpen, setIsOpen] = useState(false);
   const [selectedCover, setSelectedCover] = useState<MangaCover | null>(null);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
   const [modalImageError, setModalImageError] = useState(false);
 
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const modalContentRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
       if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
+        toolbarRef.current &&
+        !toolbarRef.current.contains(event.target as Node)
       ) {
         setIsOpen(false);
       }
-      if (
-        modalContentRef.current &&
-        !modalContentRef.current.contains(event.target as Node)
-      ) {
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!selectedCover) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
         setSelectedCover(null);
         setModalImageError(false);
       }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedCover]);
+
+  const availableLocales = useMemo(() => {
+    const set = new Set(
+      covers.map((c) => c.locale).filter((loc): loc is string => Boolean(loc)),
+    );
+    return Array.from(set).sort((a, b) =>
+      a === "ja" ? -1 : b === "ja" ? 1 : a.localeCompare(b),
+    );
+  }, [covers]);
+
+  const effectiveLocale =
+    selectedLocale && covers.some((c) => c.locale === selectedLocale)
+      ? selectedLocale
+      : null;
+
+  const filteredCovers = useMemo(() => {
+    const base = effectiveLocale
+      ? covers.filter((c) => c.locale === effectiveLocale)
+      : [...covers];
+
+    return base.sort((a, b) => compareCovers(a, b, sortOrder));
+  }, [covers, effectiveLocale, sortOrder]);
 
   const handleImageError = (id: string) => {
     setImageErrors((prev) => ({ ...prev, [id]: true }));
@@ -52,6 +135,7 @@ export default function ArtTab({
     const processedUrl = getImageUrl(cover.imageUrl || "");
     try {
       const response = await fetch(processedUrl);
+      if (!response.ok) throw new Error("Network response not ok");
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -67,41 +151,19 @@ export default function ArtTab({
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Error al descargar la imagen:", error);
-      window.open(processedUrl, "_blank");
+      window.open(processedUrl, "_blank", "noopener,noreferrer");
     }
   };
 
-  if (!covers || covers.length === 0) {
-    return (
-      <div className="p-8 sm:p-12 text-center text-gray-400 text-xs sm:text-sm bg-[#121929] rounded-2xl border border-white/5">
-        No hay portadas o artes disponibles para este manga.
-      </div>
-    );
-  }
+  const currentLabel = effectiveLocale
+    ? LOCALE_NAMES[effectiveLocale] || effectiveLocale.toUpperCase()
+    : "Todos";
 
-  const availableLocales = Array.from(
-    new Set(covers.map((c) => c.locale).filter(Boolean)),
-  ) as string[];
-
-  const filteredCovers = selectedLocale
-    ? covers.filter((c) => c.locale === selectedLocale)
-    : covers;
-
-  const localeNames: Record<string, string> = {
-    ja: "Japonés (Original)",
-    en: "Inglés",
-    es: "Español",
-    ko: "Coreano",
-    zh: "Chino",
-  };
-
-  const currentLabel = selectedLocale
-    ? localeNames[selectedLocale] || selectedLocale.toUpperCase()
-    : "Limpiar (Todas)";
+  const isSortActive = sortOrder === "desc";
 
   return (
     <div className="w-full">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 px-1">
+      <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 mb-5 px-1">
         <div>
           <h3 className="text-white font-bold text-sm sm:text-base">
             Portadas y Volúmenes
@@ -111,59 +173,98 @@ export default function ArtTab({
           </span>
         </div>
 
-        <div className="relative" ref={dropdownRef}>
+        {/* Toolbar plana con subrayado cuadrado (sin píldoras) */}
+        <div
+          ref={toolbarRef}
+          className="relative inline-flex items-center gap-4 border-b border-white/10 shrink-0"
+        >
           <button
-            onClick={() => setIsOpen(!isOpen)}
-            className="cursor-pointer flex items-center justify-between w-48 px-4 py-2.5 bg-[#121929] border border-white/10 hover:border-white/20 rounded-xl text-xs sm:text-sm font-bold text-white shadow-md transition-all duration-300"
+            type="button"
+            onClick={() =>
+              setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"))
+            }
+            title={`Orden: ${sortOrder === "asc" ? "Ascendente" : "Descendente"}`}
+            aria-label={`Cambiar orden a ${sortOrder === "asc" ? "descendente" : "ascendente"}`}
+            className={`cursor-pointer relative inline-flex items-center justify-center gap-1.5 h-9 px-2 text-[11px] font-bold transition-colors ${
+              isSortActive
+                ? "text-white"
+                : "text-neutral-300 hover:text-white"
+            }`}
           >
-            <span className="truncate">{currentLabel}</span>
-            <svg
-              className={`w-4 h-4 text-gray-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
+            <ArrowUpDown
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isSortActive ? "text-pink-500" : "text-pink-400/80"
+              }`}
+            />
+            <span className="uppercase tracking-wider">{sortOrder}</span>
+            <span
+              className={`absolute inset-x-0 -bottom-[1px] h-[2px] rounded-[1px] transition-colors ${
+                isSortActive ? "bg-pink-500" : "bg-white/20"
+              }`}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            title={currentLabel}
+            aria-expanded={isOpen}
+            aria-label={`Filtrar por idioma: ${currentLabel}`}
+            className={`cursor-pointer relative inline-flex items-center justify-center gap-1.5 h-9 px-2 text-[11px] font-bold transition-colors ${
+              isOpen || effectiveLocale
+                ? "text-white"
+                : "text-neutral-300 hover:text-white"
+            }`}
+          >
+            <Languages className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+            <span className="uppercase tracking-wider">
+              {effectiveLocale ? effectiveLocale : "ALL"}
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${
+                isOpen ? "rotate-180 text-pink-400" : ""
+              }`}
+            />
+            <span
+              className={`absolute inset-x-0 -bottom-[1px] h-[2px] rounded-[1px] transition-colors ${
+                isOpen ? "bg-pink-500" : "bg-pink-500/60"
+              }`}
+            />
           </button>
 
           {isOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-[#121929] border border-white/10 rounded-xl shadow-xl overflow-hidden z-20 py-1">
+            <div className="absolute right-0 top-full mt-1.5 w-48 bg-[#121929] border border-white/10 rounded-lg shadow-2xl overflow-hidden z-30 py-1">
               {availableLocales.map((loc) => {
-                const isSelected = selectedLocale === loc;
+                const isSelected = effectiveLocale === loc;
                 return (
                   <button
                     key={loc}
+                    type="button"
                     onClick={() => {
                       setSelectedLocale(loc);
                       setIsOpen(false);
                     }}
-                    className={`cursor-pointer w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm text-left transition-colors ${
+                    className={`cursor-pointer relative w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-left transition-colors ${
                       isSelected
-                        ? "text-pink-500 font-bold bg-white/[0.04]"
+                        ? "text-pink-400 font-semibold bg-white/[0.04]"
                         : "text-gray-300 hover:text-white hover:bg-white/[0.06]"
                     }`}
                   >
-                    <span>{localeNames[loc] || loc.toUpperCase()}</span>
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Languages className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                      <span className="truncate">
+                        {LOCALE_NAMES[loc] || loc.toUpperCase()}
+                      </span>
+                    </span>
+                    {isSelected ? (
+                      <Check className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                    ) : (
+                      <span className="text-[10px] uppercase text-gray-500 shrink-0">
+                        {loc}
+                      </span>
+                    )}
                     {isSelected && (
-                      <svg
-                        className="w-4 h-4 text-pink-500"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2.5}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
+                      <span className="absolute left-0 inset-y-1.5 w-[2px] rounded-[1px] bg-pink-500" />
                     )}
                   </button>
                 );
@@ -172,31 +273,30 @@ export default function ArtTab({
               <div className="h-[1px] bg-white/10 my-1" />
 
               <button
+                type="button"
                 onClick={() => {
                   setSelectedLocale(null);
                   setIsOpen(false);
                 }}
-                className={`cursor-pointer w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm text-left transition-colors ${
-                  selectedLocale === null
-                    ? "text-pink-500 font-bold bg-white/[0.04]"
+                className={`cursor-pointer relative w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-left transition-colors ${
+                  effectiveLocale === null
+                    ? "text-pink-400 font-semibold bg-white/[0.04]"
                     : "text-gray-400 hover:text-white hover:bg-white/[0.06]"
                 }`}
               >
-                <span>Limpiar (Todas)</span>
-                {selectedLocale === null && (
-                  <svg
-                    className="w-4 h-4 text-pink-500"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2.5}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
+                <span className="inline-flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                  <span>Todos</span>
+                </span>
+                {effectiveLocale === null ? (
+                  <Check className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                ) : (
+                  <span className="text-[10px] uppercase text-gray-500 shrink-0">
+                    ALL
+                  </span>
+                )}
+                {effectiveLocale === null && (
+                  <span className="absolute left-0 inset-y-1.5 w-[2px] rounded-[1px] bg-pink-500" />
                 )}
               </button>
             </div>
@@ -211,11 +311,20 @@ export default function ArtTab({
           return (
             <div
               key={cover.id}
+              role="button"
+              tabIndex={0}
               onClick={() => {
                 setSelectedCover(cover);
                 setModalImageError(false);
               }}
-              className="flex flex-col bg-[#121929] rounded-xl border border-white/5 overflow-hidden group hover:border-white/15 transition-all duration-300 shadow-md cursor-pointer"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedCover(cover);
+                  setModalImageError(false);
+                }
+              }}
+              className="flex flex-col bg-[#121929] rounded-xl border border-white/5 overflow-hidden group hover:border-white/15 transition-all duration-300 shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-pink-500/60"
             >
               <div className="relative aspect-[3/4] w-full bg-gray-800 overflow-hidden">
                 {!hasError && coverImage ? (
@@ -229,19 +338,7 @@ export default function ArtTab({
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-[10px] text-gray-400 text-center p-2 bg-gray-900/50">
-                    <svg
-                      className="w-6 h-6 mb-1 text-gray-500"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.5}
-                        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                      />
-                    </svg>
+                    <ImageOff className="w-5 h-5 mb-1 text-gray-500" />
                     <span>Sin vista previa</span>
                   </div>
                 )}
@@ -266,39 +363,30 @@ export default function ArtTab({
 
       {selectedCover && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4 overscroll-contain touch-none"
           onClick={() => {
             setSelectedCover(null);
             setModalImageError(false);
           }}
         >
           <div
-            ref={modalContentRef}
             className="relative flex flex-col items-center justify-center max-w-[90vw] max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="absolute -top-14 right-0 flex items-center gap-2 z-50">
               <button
+                type="button"
                 onClick={(e) => handleDownload(selectedCover, e)}
                 title="Descargar imagen"
                 className="text-gray-300 hover:text-white bg-white/10 hover:bg-white/20 p-2.5 rounded-full transition-colors flex items-center justify-center cursor-pointer"
               >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                  />
-                </svg>
+                <Download className="w-5 h-5" />
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   setSelectedCover(null);
                   setModalImageError(false);
@@ -306,19 +394,7 @@ export default function ArtTab({
                 title="Cerrar"
                 className="text-gray-300 hover:text-white bg-white/10 hover:bg-white/20 p-2.5 rounded-full transition-colors flex items-center justify-center cursor-pointer"
               >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -355,5 +431,28 @@ export default function ArtTab({
         </div>
       )}
     </div>
+  );
+}
+
+export default function ArtTab({
+  covers = [],
+  mangaTitle = "Manga",
+}: ArtTabProps) {
+  if (!covers || covers.length === 0) {
+    return (
+      <div className="p-8 sm:p-12 text-center text-gray-400 text-xs sm:text-sm bg-[#121929] rounded-2xl border border-white/5">
+        No hay portadas o artes disponibles para este manga.
+      </div>
+    );
+  }
+
+  const coversKey = covers.map((c) => c.id).join("|");
+
+  return (
+    <ArtTabContent
+      key={coversKey}
+      covers={covers}
+      mangaTitle={mangaTitle}
+    />
   );
 }

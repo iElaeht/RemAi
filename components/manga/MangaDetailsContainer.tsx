@@ -1,10 +1,9 @@
-// components/manga/MangaDetailsContainer.tsx
 "use client";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import DescriptionTab from "./tabs/DescriptionTab";
-import CharactersTab from "./tabs/characters";
+import CharactersTab from "./tabs/CharactersTab";
 import ArtTab from "./tabs/ArtTab";
 import { MangaResponse } from "@/types/mangadex";
 
@@ -15,55 +14,52 @@ interface MangaDetailsContainerProps {
 export default function MangaDetailsContainer({
   manga,
 }: MangaDetailsContainerProps) {
-  const [activeTab, setActiveTab] = useState("description");
+  const [activeTab, setActiveTab] = useState<
+    "description" | "characters" | "art"
+  >("description");
 
   const tabs = [
-    { id: "description", label: "Descripción" },
-    { id: "characters", label: "Personajes" },
-    { id: "art", label: "Artes" },
+    { id: "description" as const, label: "Descripción" },
+    { id: "characters" as const, label: "Personajes" },
+    { id: "art" as const, label: "Artes" },
   ];
 
   return (
-    <div className="w-full mt-6 sm:mt-8">
-      {/* Navegador con color sólido, separadores y hover marcado */}
-      <div className="relative flex items-center p-1.5 bg-[#121929] rounded-2xl border border-white/10 mb-4 sm:mb-6 shadow-md">
-        {tabs.map((tab, index) => (
-          <div key={tab.id} className="flex items-center flex-1">
+    <div className="w-full mt-5 sm:mt-6">
+      <div className="flex items-center gap-1 sm:gap-2 border-b border-white/10 mb-4 sm:mb-6 overflow-x-auto no-scrollbar">
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
             <button
+              key={tab.id}
+              type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`cursor-pointer relative z-10 w-full py-2.5 px-2 sm:px-4 text-xs sm:text-sm font-bold transition-all duration-300 text-center truncate rounded-xl ${
-                activeTab === tab.id
+              className={`cursor-pointer relative inline-flex items-center px-3.5 sm:px-5 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                isActive
                   ? "text-white"
-                  : "text-gray-400 hover:text-white hover:bg-white/[0.06]"
+                  : "text-gray-400 hover:text-neutral-200"
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {isActive && (
+                <motion.span
+                  layoutId="detailsTabUnderline"
+                  className="absolute inset-x-2 -bottom-[1px] h-[2px] rounded-full bg-pink-500"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                />
+              )}
             </button>
-
-            {/* Separador visual sutil entre pestañas */}
-            {index < tabs.length - 1 && (
-              <div className="h-4 w-[1px] bg-white/10 mx-1 shrink-0" />
-            )}
-          </div>
-        ))}
-
-        {/* Selector animado con degradado y brillo */}
-        <motion.div
-          layoutId="activeTabIndicator"
-          className="absolute inset-y-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-[0_0_15px_rgba(37,99,235,0.4)]"
-          initial={false}
-          transition={{ type: "spring", stiffness: 350, damping: 30 }}
-        />
+          );
+        })}
       </div>
 
-      {/* Contenedor con transición de contenido */}
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.18 }}
         >
           {activeTab === "description" && (
             <DescriptionTab
@@ -80,4 +76,4 @@ export default function MangaDetailsContainer({
       </AnimatePresence>
     </div>
   );
-}
+} 
