@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const manga = await getMangaById(id);
   
   return {
-    title: manga ? `${manga.title} | AI Mangas` : "Manhwa | AI Mangas",
+    title: manga ? `${manga.title} | MangasRem` : "Manhwa | MangasRem",
     robots: {
       index: true,
       follow: true,
@@ -44,7 +44,7 @@ export default async function ManhwaPage({
       orderBy: { createdAt: "asc" },
     }),
     getSimilarMangas(id),
-    userId ? checkIsFavorite(userId, id) : Promise.resolve(false),
+    userId ? checkIsFavorite(userId, id, "MANHWA") : Promise.resolve(false),
   ]);
 
   const initialComments: Comment[] = commentsResponse as unknown as Comment[];

@@ -9,7 +9,7 @@ import FavoritesClientList from "@/components/favorites/FavoritesClientList";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Tus Favoritos | AI Mangas",
+  title: "Favoritos | MangasRem",
   description: "Tus mangas y manhwas guardados en tu colección personal.",
 };
 

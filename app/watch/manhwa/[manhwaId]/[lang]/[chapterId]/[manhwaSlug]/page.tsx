@@ -91,7 +91,7 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
 
   useEffect(() => {
     if (data) {
-      document.title = `Lectura - Cap ${data.chapterNum || "N/A"} | AI Mangas`;
+      document.title = `Lectura - Cap ${data.chapterNum || "N/A"} | MangasRem`;
     }
   }, [data]);
 

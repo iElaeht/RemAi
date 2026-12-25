@@ -26,6 +26,7 @@ function revalidateFavoriteRoutes(mangaId?: string) {
   revalidatePath("/favorites");
   if (mangaId) {
     revalidatePath(`/details/manga/${mangaId}`);
+    revalidatePath(`/details/manhwa/${mangaId}`);
     revalidatePath(`/manga/${mangaId}`);
     revalidatePath(`/manhwa/${mangaId}`);
   }
