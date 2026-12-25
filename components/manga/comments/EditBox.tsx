@@ -8,12 +8,14 @@ import { updateCommentAction } from "@/app/actions/Comments";
 import { uploadMediaAction, deleteMediaAction } from "@/app/actions/uploadMedia";
 import { useAuth } from "@/context/AuthContext";
 import Image from "next/image";
+import { FreezeGif, isGifUrl } from "@/components/profile/UserProfileMenu";
 
 interface EditBoxProps {
   comment: Comment;
   onCancel: () => void;
   onSuccess: (newContent: string, mediaPatch?: CommentMediaPatch) => void;
   onConfirmCancel: (action: () => void) => void;
+  onCommentDeleted?: () => void;
 }
 
 function getInitial(name?: string | null): string {
@@ -239,13 +241,12 @@ export default function EditBox({
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative w-10 h-10 rounded-full overflow-hidden ring-1 ring-white/15 group-focus-within/edit:ring-rose-400/40 transition-all duration-300 motion-reduce:transition-none flex-shrink-0">
             {resolvedAvatarUrl ? (
-              <Image
+              <FreezeGif
                 key={candidateAvatar ?? "no-avatar"}
                 src={resolvedAvatarUrl}
                 alt={comment.username || "Avatar"}
-                fill
-                unoptimized
-                className="object-cover"
+                className="w-full h-full object-cover"
+                active={false}
                 onError={() => setAvatarErrorSrc(candidateAvatar)}
               />
             ) : (

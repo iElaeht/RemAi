@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Edit2, Trash2, CornerDownRight } from 'lucide-react';
 import { Comment } from '@/types/comment';
+import { FreezeGif, isGifUrl } from '@/components/profile/UserProfileMenu';
 
 interface CommentViewProps {
   comment: Comment;
@@ -12,6 +13,7 @@ interface CommentViewProps {
   onReply: () => void;
   onDelete: () => void;
   onOpenImage: () => void;
+  onCommentDeleted?: () => void;
 }
 
 function getInitial(name?: string | null): string {
@@ -118,13 +120,11 @@ export default function CommentView({
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative w-10 h-10 rounded-full overflow-hidden ring-1 ring-white/15 flex-shrink-0">
             {activeAvatarUrl ? (
-              <img
+              <FreezeGif
                 src={activeAvatarUrl}
                 alt={comment.username || 'Avatar'}
-                loading="lazy"
-                decoding="async"
                 className="w-full h-full object-cover"
-                onError={() => setAvatarErrorSrc(safeAvatarUrl)}
+                active={false}
               />
             ) : (
               <div className="flex items-center justify-center h-full text-sm font-semibold text-rose-200 bg-rose-950/60 tabular-nums">

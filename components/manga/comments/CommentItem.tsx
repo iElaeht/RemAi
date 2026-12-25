@@ -18,6 +18,7 @@ interface CommentItemProps {
     newContent: string,
     mediaPatch?: CommentMediaPatch,
   ) => void;
+  onCommentDeleted?: (id?: string) => void;
   onConfirmCancel: (action: () => void) => void;
 }
 
@@ -27,6 +28,7 @@ export default function CommentItem({
   onDelete,
   onReplyAdded,
   onCommentUpdated,
+  onCommentDeleted,
   onConfirmCancel,
 }: CommentItemProps) {
   const [mode, setMode] = useState<"view" | "edit" | "reply">("view");

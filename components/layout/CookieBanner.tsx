@@ -1,46 +1,98 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { Cookie, Check } from "lucide-react";
 
 const CONSENT_KEY = "remai_cookie_consent";
 
-export default function CookieBanner() {
-  const [accepted, setAccepted] = useState<boolean | null>(null);
+function subscribeConsent(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const consent = localStorage.getItem(CONSENT_KEY);
-    setAccepted(consent === "1");
-  }, []);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === CONSENT_KEY) {
+      callback();
+    }
+  };
+
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener("remai:cookie-consent", callback);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener("remai:cookie-consent", callback);
+  };
+}
+
+function getConsentSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(CONSENT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getServerConsentSnapshot(): boolean {
+  return true; // Evita parpadeo en SSR hasta hidratar en el cliente
+}
+
+export default function CookieBanner() {
+  const accepted = useSyncExternalStore(
+    subscribeConsent,
+    getConsentSnapshot,
+    getServerConsentSnapshot
+  );
 
   if (accepted) return null;
 
+  const handleAccept = () => {
+    try {
+      window.localStorage.setItem(CONSENT_KEY, "1");
+    } catch {
+      // Ignorar errores de almacenamiento privado
+    }
+    window.dispatchEvent(new Event("remai:cookie-consent"));
+  };
+
   return (
-    <div
-      className="fixed bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 sm:right-6 sm:w-80 z-50"
-      role="alert"
+    <aside
+      className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-5 sm:left-5 md:bottom-6 md:left-6 md:w-[460px] lg:w-[490px] z-50"
+      role="region"
       aria-label="Aviso de cookies"
     >
-      <div className="bg-[#141926] border border-white/10 rounded-xl p-4 sm:p-5 shadow-2xl backdrop-blur-xl text-xs sm:text-sm">
-        <p className="text-white/90 leading-relaxed mb-3 sm:mb-4">
-          MangasRem usa cookies esenciales para mantener tu sesión activa,
-          proteger tu cuenta y recordar tus preferencias del lector.{" "}
-          <span className="text-[#B1E5F2]/90">Más información</span>.
-        </p>
-        <div className="flex flex-col sm:flex-row sm:justify-end gap-2">
+      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#101014]/95 px-4 py-4 sm:px-5 sm:py-4.5 md:px-6 md:py-5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] backdrop-blur-xl">
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-1 bg-[#ff2e63]"
+        />
+
+        <div className="flex items-center gap-3 sm:gap-4 pl-1 sm:pl-1.5">
+          <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+            <div className="mt-0.5 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-[#ff2e63]/15 text-[#ff5c85] border border-[#ff2e63]/25">
+              <Cookie className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[13px] sm:text-[13.5px] font-semibold tracking-wide text-white">
+                Cookies necesarias
+              </p>
+              <p className="mt-1 text-[12px] sm:text-[13px] leading-relaxed text-white/70">
+                Usamos cookies esenciales y almacenamiento local para mantener tu
+                sesión activa, detectar nuevos dispositivos y guardar tus
+                preferencias de lectura.
+              </p>
+            </div>
+          </div>
+
           <button
-            onClick={() => {
-              localStorage.setItem(CONSENT_KEY, "1");
-              setAccepted(true);
-            }}
-            className="flex items-center gap-2 rounded-lg bg-[#B1E5F2]/10 px-3 sm:px-4 py-2 sm:py-2.5 text-[#B1E5F2] text-xs sm:text-sm transition-colors hover:bg-[#B1E5F2]/20 border border-[#B1E5F2]/30"
+            type="button"
+            onClick={handleAccept}
+            aria-label="Aceptar cookies"
+            title="Aceptar"
+            className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/80 transition-all duration-200 hover:border-[#ff2e63] hover:bg-[#ff2e63] hover:text-white hover:shadow-[0_0_18px_rgba(255,46,99,0.4)] active:scale-95 cursor-pointer"
           >
-            <X size={12} className="shrink-0" />
-            <span className="shrink-0">Aceptar</span>
+            <Check className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={2.5} />
           </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { addCommentAction } from '@/app/actions/Comments';
 import { uploadMediaAction, deleteMediaAction } from '@/app/actions/uploadMedia';
 import type { Comment } from '@/types/comment';
+import { FreezeGif, isGifUrl } from '@/components/profile/UserProfileMenu';
 
 interface ReplyBoxProps {
   parentId: string;
@@ -15,6 +16,7 @@ interface ReplyBoxProps {
   mangaId: string;
   onCancel: () => void;
   onSuccess: (reply: Comment) => void;
+  onCommentDeleted?: () => void;
 }
 
 function getInitial(name?: string | null, email?: string | null): string {
@@ -64,6 +66,7 @@ export default function ReplyBox({
   mangaId,
   onCancel,
   onSuccess,
+  onCommentDeleted,
 }: ReplyBoxProps) {
   const { user, isAuthenticated } = useAuth();
   const editorRef = useRef<HTMLDivElement>(null);
@@ -354,13 +357,12 @@ export default function ReplyBox({
 
         <div className="relative w-9 h-9 rounded-full overflow-hidden ring-1 ring-white/15 group-focus-within/reply:ring-rose-400/40 transition-all duration-300 motion-reduce:transition-none flex-shrink-0 mt-0.5">
           {resolvedAvatarUrl ? (
-            <Image
+            <FreezeGif
               key={currentAvatarUrl ?? 'no-avatar'}
               src={resolvedAvatarUrl}
               alt={user.username || 'Avatar'}
-              fill
-              unoptimized
-              className="object-cover"
+              className="w-full h-full object-cover"
+              active={false}
               onError={() => setAvatarErrorSrc(currentAvatarUrl)}
             />
           ) : (

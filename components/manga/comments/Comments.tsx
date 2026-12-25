@@ -62,7 +62,10 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [newCommentsCount, setNewCommentsCount] = useState(0);
+  const [newComments, setNewComments] = useState<Comment[]>([]);
   const deletingIdRef = useRef<string | null>(null);
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!confirmAction && !showAuthModal) return;
@@ -84,11 +87,125 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
     };
   }, [confirmAction, showAuthModal, isDeleting]);
 
+  const fetchNewComments = useCallback(async () => {
+    let after = "";
+    for (const c of comments) {
+      const ms = Date.parse(String(c.createdAt ?? ""));
+      const v = Number.isNaN(ms) ? "" : new Date(ms).toISOString();
+      if (v && (!after || v > after)) after = v;
+    }
+    try {
+      const res = await fetch(
+        `/api/comments?mangaId=${encodeURIComponent(mangaId)}&${
+          after ? `after=${encodeURIComponent(after)}` : ""
+        }`,
+        { credentials: "include" },
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const fetched: Comment[] = Array.isArray(data?.comments)
+        ? data.comments
+        : [];
+      const byId = new Map(comments.map((c) => [c.id, c]));
+      const trulyNew: Comment[] = [];
+      const updated: Comment[] = [];
+      for (const c of fetched) {
+        const existing = byId.get(c.id);
+        if (!existing) {
+          trulyNew.push(c);
+        } else if (
+          Date.parse(String(c.updatedAt ?? "")) >
+            Date.parse(String(existing.updatedAt ?? ""))
+        ) {
+          updated.push(c);
+        }
+      }
+      if (trulyNew.length > 0) {
+        setNewComments((prev) => {
+          const merged = [...prev, ...trulyNew];
+          const unique = merged.filter(
+            (c, idx, self) =>
+              self.findIndex((x) => x.id === c.id) === idx,
+          );
+          return unique;
+        });
+        setNewCommentsCount((prev) => prev + trulyNew.length);
+      }
+      if (updated.length > 0) {
+        setComments((prev) =>
+          prev.map((c) => {
+            const u = updated.find((x) => x.id === c.id);
+            return u ? { ...c, ...u } : c;
+          }),
+        );
+      }
+    } catch {
+      // Silencioso: no interrumpir al usuario si falla el polling
+    }
+  }, [comments, mangaId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+      return;
+    }
+
+    const isVisible = document.visibilityState === "visible";
+
+    if (isVisible && !pollingRef.current) {
+      pollingRef.current = setInterval(fetchNewComments, 15000);
+    }
+
+    if (!isVisible && pollingRef.current) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
+    }
+
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+    };
+  }, [isAuthenticated, fetchNewComments]);
+
+  const handleApplyNewComments = useCallback(() => {
+    setFeedbackError(null);
+    setComments((prev) => {
+      const knownIds = new Set(prev.map((c) => c.id));
+      const toAdd = newComments.filter((c) => !knownIds.has(c.id));
+      if (toAdd.length === 0) return prev;
+      const merged = [...prev, ...toAdd];
+      merged.sort((a, b) => {
+        const dateA = new Date(a.createdAt).getTime();
+        const dateB = new Date(b.createdAt).getTime();
+        const safeA = Number.isFinite(dateA) ? dateA : 0;
+        const safeB = Number.isFinite(dateB) ? dateB : 0;
+        return sortOrder === "desc" ? safeB - safeA : safeA - safeB;
+      });
+      return merged;
+    });
+    setNewComments([]);
+    setNewCommentsCount(0);
+  }, [newComments, newCommentsCount, sortOrder]);
+
   const handleCommentAdded = useCallback((newComment: Comment) => {
     setFeedbackError(null);
     setComments((prev) =>
       prev.some((c) => c.id === newComment.id) ? prev : [...prev, newComment],
     );
+  }, []);
+
+  const handleCommentDeleted = useCallback((id?: string) => {
+    if (!id) return;
+    setFeedbackError("Este comentario ya no existe o fue eliminado.");
+    setComments((prev) => {
+      const idsToDelete = collectDescendantIds(id, prev);
+      return prev.filter((c) => !idsToDelete.has(c.id));
+    });
   }, []);
 
   const handleCommentUpdated = useCallback(
@@ -126,6 +243,17 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
           headers: { "Content-Type": "application/json" },
         });
 
+          if (res.status === 404) {
+          const errData = await res.json().catch(() => ({}));
+          setFeedbackError(errData.error || "Este comentario ya no existe o fue eliminado.");
+          setComments((prev) => {
+            const idsToDelete = collectDescendantIds(id, prev);
+            return prev.filter((c) => !idsToDelete.has(c.id));
+          });
+          setConfirmAction(null);
+          return;
+        }
+
         if (!res.ok) {
           setFeedbackError("No se pudo eliminar el comentario.");
           return;
@@ -150,9 +278,10 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
     const map = new Map<string, CommentNode>();
     const tree: CommentNode[] = [];
 
+    const toMs = (v: unknown): number => Date.parse(String(v ?? ""));
     const sortedComments = [...comments].sort((a: Comment, b: Comment) => {
-      const dateA = new Date(a.createdAt).getTime();
-      const dateB = new Date(b.createdAt).getTime();
+      const dateA = toMs(a.createdAt);
+      const dateB = toMs(b.createdAt);
       const safeA = Number.isFinite(dateA) ? dateA : 0;
       const safeB = Number.isFinite(dateB) ? dateB : 0;
       return sortOrder === "desc" ? safeB - safeA : safeA - safeB;
@@ -241,6 +370,25 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
         </div>
       )}
 
+      {newCommentsCount > 0 && (
+        <button
+          type="button"
+          onClick={handleApplyNewComments}
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-200 hover:bg-rose-950/50 transition-colors motion-reduce:transition-none cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <MessageSquare size={14} className="text-rose-400 flex-shrink-0" />
+            <span>
+              Hay {newCommentsCount} comentario{
+                newCommentsCount !== 1 ? "s" : ""
+              } nuevo{
+                newCommentsCount !== 1 ? "s" : ""
+              }
+            </span>
+          </span>
+          <span className="text-rose-400 font-medium text-xs">Mostrar</span>
+        </button>
+      )}
       {isAuthenticated ? (
         <CommentBox mangaId={mangaId} onCommentSent={handleCommentAdded} />
       ) : (
@@ -280,6 +428,7 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
                 }
                 onReplyAdded={handleCommentAdded}
                 onCommentUpdated={handleCommentUpdated}
+                onCommentDeleted={handleCommentDeleted}
                 onConfirmCancel={handleConfirmCancel}
               />
             </div>
@@ -442,6 +591,7 @@ function CommentThread({
   onDeleteClick,
   onReplyAdded,
   onCommentUpdated,
+  onCommentDeleted,
   onConfirmCancel,
 }: {
   node: CommentNode;
@@ -453,6 +603,7 @@ function CommentThread({
     content: string,
     mediaPatch?: CommentMediaPatch,
   ) => void;
+  onCommentDeleted?: (id?: string) => void;
   onConfirmCancel: (action: () => void) => void;
 }) {
   const isReply = depth > 0;
@@ -472,6 +623,7 @@ function CommentThread({
           onDelete={() => onDeleteClick(node.id)}
           onReplyAdded={onReplyAdded}
           onCommentUpdated={onCommentUpdated}
+          onCommentDeleted={onCommentDeleted}
           onConfirmCancel={onConfirmCancel}
         />
       </div>
@@ -486,6 +638,7 @@ function CommentThread({
               onDeleteClick={onDeleteClick}
               onReplyAdded={onReplyAdded}
               onCommentUpdated={onCommentUpdated}
+              onCommentDeleted={onCommentDeleted}
               onConfirmCancel={onConfirmCancel}
             />
           ))}

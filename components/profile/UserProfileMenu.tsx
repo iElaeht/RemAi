@@ -37,7 +37,7 @@ function isSafeMediaUrl(url?: string | null): string | null {
   return null;
 }
 
-function isGifUrl(url: string): boolean {
+export function isGifUrl(url: string): boolean {
   try {
     const pathname = new URL(url, "http://localhost").pathname.toLowerCase();
     return pathname.endsWith(".gif");
@@ -54,7 +54,7 @@ interface FreezeGifProps {
   onError?: () => void;
 }
 
-function FreezeGif({ src, alt, active, className, onError }: FreezeGifProps) {
+export function FreezeGif({ src, alt, active, className, onError }: FreezeGifProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [readySrc, setReadySrc] = useState<string | null>(null);
   const animated = isGifUrl(src);

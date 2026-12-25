@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { addCommentAction } from '@/app/actions/Comments';
 import { uploadMediaAction, deleteMediaAction } from '@/app/actions/uploadMedia';
 import type { Comment } from '@/types/comment';
+import { FreezeGif, isGifUrl } from '@/components/profile/UserProfileMenu';
 
 interface CommentBoxProps {
   mangaId: string;
@@ -254,13 +255,12 @@ export default function CommentBox({
 
         <div className="relative w-10 h-10 rounded-full overflow-hidden ring-1 ring-white/15 group-focus-within/box:ring-rose-400/40 transition-all duration-300 motion-reduce:transition-none flex-shrink-0">
           {resolvedAvatarUrl ? (
-            <Image
+            <FreezeGif
               key={currentAvatarUrl ?? 'no-avatar'}
               src={resolvedAvatarUrl}
               alt={user.username || 'Avatar'}
-              fill
-              unoptimized
-              className="object-cover"
+              className="w-full h-full object-cover"
+              active={false}
               onError={() => setAvatarErrorSrc(currentAvatarUrl)}
             />
           ) : (

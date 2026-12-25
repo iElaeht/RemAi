@@ -94,7 +94,10 @@ export async function addCommentAction(payload: CommentPayload) {
         select: { id: true, mangaId: true },
       });
       if (!parent || parent.mangaId !== mangaId) {
-        return { success: false, error: "Comentario padre inválido." };
+        return {
+          success: false,
+          error: "Este comentario ya no existe o fue eliminado.",
+        };
       }
     }
 
@@ -192,7 +195,10 @@ export async function updateCommentAction(payload: UpdatePayload) {
     });
 
     if (!existing) {
-      return { success: false, error: "Comentario no encontrado." };
+      return {
+        success: false,
+        error: "Este comentario ya no existe o fue eliminado.",
+      };
     }
 
     if (existing.userId !== session.id) {
@@ -304,7 +310,10 @@ export async function deleteCommentAction(commentId: string, mangaId: string) {
     });
 
     if (!existing) {
-      return { success: false, error: "Comentario no encontrado." };
+      return {
+        success: false,
+        error: "Este comentario ya no existe o fue eliminado.",
+      };
     }
 
     if (existing.userId !== session.id) {
