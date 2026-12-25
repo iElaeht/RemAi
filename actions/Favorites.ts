@@ -1,14 +1,34 @@
 "use server";
 
+import { MediaType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { revalidatePath } from "next/cache";
 
-interface ToggleFavoriteParams {
+export type FavoriteMediaType = Extract<MediaType, "MANGA" | "MANHWA" | "ANIME">;
+
+export interface ToggleFavoriteParams {
   mangaId: string;
   title: string;
   coverImage: string | null;
-  type: "MANGA" | "MANHWA";
+  type: FavoriteMediaType;
+}
+
+const VALID_MEDIA_TYPES = new Set<string>(Object.values(MediaType));
+
+function normalizeMediaType(type?: string | null): FavoriteMediaType | null {
+  if (!type) return null;
+  const upper = type.trim().toUpperCase();
+  return VALID_MEDIA_TYPES.has(upper) ? (upper as FavoriteMediaType) : null;
+}
+
+function revalidateFavoriteRoutes(mangaId?: string) {
+  revalidatePath("/favorites");
+  if (mangaId) {
+    revalidatePath(`/details/manga/${mangaId}`);
+    revalidatePath(`/manga/${mangaId}`);
+    revalidatePath(`/manhwa/${mangaId}`);
+  }
 }
 
 export async function toggleFavorite({
@@ -18,17 +38,24 @@ export async function toggleFavorite({
   type,
 }: ToggleFavoriteParams) {
   const session = await getSession();
-
   if (!session) {
     throw new Error("Usuario no autenticado");
+  }
+
+  const cleanMangaId = (mangaId ?? "").trim();
+  const cleanTitle = (title ?? "").trim();
+  const mediaType = normalizeMediaType(type);
+
+  if (!cleanMangaId || !mediaType) {
+    throw new Error("Parámetros de favorito inválidos");
   }
 
   const existing = await prisma.favorite.findUnique({
     where: {
       userId_mangaId_type: {
         userId: session.id,
-        mangaId,
-        type,
+        mangaId: cleanMangaId,
+        type: mediaType,
       },
     },
   });
@@ -37,49 +64,87 @@ export async function toggleFavorite({
     await prisma.favorite.delete({
       where: { id: existing.id },
     });
-    revalidatePath("/favorites");
-    return { status: "removed" };
+    revalidateFavoriteRoutes(cleanMangaId);
+    return { status: "removed" as const, isFavorite: false };
   }
 
   await prisma.favorite.create({
     data: {
       userId: session.id,
-      mangaId,
-      title,
-      coverImage,
-      type,
+      mangaId: cleanMangaId,
+      title: cleanTitle || "Sin título",
+      coverImage: coverImage?.trim() || null,
+      type: mediaType,
     },
   });
-  revalidatePath("/favorites");
-  return { status: "added" };
+  revalidateFavoriteRoutes(cleanMangaId);
+  return { status: "added" as const, isFavorite: true };
 }
 
 export async function getUserFavorites(userId: string) {
+  const cleanUserId = (userId ?? "").trim();
+  if (!cleanUserId) return [];
+
   return prisma.favorite.findMany({
-    where: { userId },
+    where: { userId: cleanUserId },
     orderBy: { createdAt: "desc" },
   });
 }
 
-export async function checkIsFavorite(userId: string, mangaId: string) {
+export async function checkIsFavorite(
+  userId: string,
+  mangaId: string,
+  type?: FavoriteMediaType,
+) {
+  const cleanUserId = (userId ?? "").trim();
+  const cleanMangaId = (mangaId ?? "").trim();
+  if (!cleanUserId || !cleanMangaId) return false;
+
+  const mediaType = normalizeMediaType(type);
+  if (mediaType) {
+    const fav = await prisma.favorite.findUnique({
+      where: {
+        userId_mangaId_type: {
+          userId: cleanUserId,
+          mangaId: cleanMangaId,
+          type: mediaType,
+        },
+      },
+      select: { id: true },
+    });
+    return Boolean(fav);
+  }
+
   const fav = await prisma.favorite.findFirst({
-    where: { userId, mangaId },
+    where: { userId: cleanUserId, mangaId: cleanMangaId },
+    select: { id: true },
   });
-  return !!fav;
+  return Boolean(fav);
 }
 
 export async function removeFavorite(favoriteId: string) {
   const session = await getSession();
-
   if (!session) {
     throw new Error("Usuario no autenticado");
   }
 
-  await prisma.favorite.delete({
-    where: {
-      id: favoriteId,
-      userId: session.id,
-    },
+  const cleanId = (favoriteId ?? "").trim();
+  if (!cleanId) {
+    throw new Error("ID de favorito inválido");
+  }
+
+  const existing = await prisma.favorite.findFirst({
+    where: { id: cleanId, userId: session.id },
+    select: { id: true, mangaId: true },
   });
-  revalidatePath("/favorites");
+
+  if (!existing) {
+    return { status: "not_found" as const };
+  }
+
+  await prisma.favorite.delete({
+    where: { id: existing.id },
+  });
+  revalidateFavoriteRoutes(existing.mangaId);
+  return { status: "removed" as const };
 }

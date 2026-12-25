@@ -8,6 +8,8 @@ import { checkIsFavorite } from "@/actions/Favorites";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 type PageProps = {
   params: Promise<{ id: string }>;
 };
@@ -15,13 +17,13 @@ type PageProps = {
 export async function generateMetadata({ params }: PageProps) {
   const resolvedParams = await params;
   const manga = await getMangaById(resolvedParams.id);
-  
+
   return {
     title: manga ? `${manga.title} | AI Mangas` : "Manga | AI Mangas",
     robots: {
       index: true,
       follow: true,
-      nocache: false, 
+      nocache: false,
     },
   };
 }
@@ -30,19 +32,16 @@ export default async function MangaPage({ params }: PageProps) {
   const resolvedParams = await params;
   const id = resolvedParams.id;
 
-  // 1. Obtenemos el usuario de Clerk y validamos si es favorito de manera eficiente
   const session = await getSession();
   const userId = session?.id;
 
-  // 2. Obtenemos el manga y el estado de favorito en paralelo
   const [manga, isFavorite] = await Promise.all([
     getMangaById(id),
-    userId ? checkIsFavorite(userId, id) : Promise.resolve(false),
+    userId ? checkIsFavorite(userId, id, "MANGA") : Promise.resolve(false),
   ]);
 
   if (!manga) notFound();
 
-  // 3. Ejecutamos comentarios y búsqueda de similares en paralelo
   const [commentsResponse, similarMangas] = await Promise.all([
     prisma.comment.findMany({
       where: { mangaId: id },
@@ -52,30 +51,29 @@ export default async function MangaPage({ params }: PageProps) {
   ]);
 
   const initialComments: Comment[] = commentsResponse as unknown as Comment[];
-  
+
   return (
     <main className="bg-[#0b1120] min-h-screen text-white p-4 md:p-6 lg:p-8">
       <div className="max-w-[1200px] mx-auto flex flex-col gap-12 animate-in fade-in duration-500">
-        
-        {/* Sección Manga (Con los props de favoritos inyectados) */}
-        <MangaView 
-          manga={manga} 
-          userId={userId ?? null} 
-          initialIsFavorite={isFavorite} 
+        <MangaView
+          manga={manga}
+          userId={userId ?? null}
+          initialIsFavorite={isFavorite}
         />
 
-        {/* Sección Mangas Similares */}
         {similarMangas.length > 0 && (
           <section>
             <SimilarMangas mangas={similarMangas} contentType="manga" />
           </section>
         )}
 
-        {/* Sección Comentarios */}
         <section>
-          <Comments mangaId={id} initialComments={initialComments} />
+          <Comments
+            key={id}
+            mangaId={id}
+            initialComments={initialComments}
+          />
         </section>
-        
       </div>
     </main>
   );

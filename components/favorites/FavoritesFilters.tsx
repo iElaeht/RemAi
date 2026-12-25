@@ -1,23 +1,61 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Sparkles, BookOpen, Flame, ArrowUpDown, LayoutGrid, Menu, Check } from "lucide-react";
+import {
+  Layers,
+  BookOpen,
+  Flame,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ArrowUpAZ,
+  ArrowDownZA,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Check,
+} from "lucide-react";
+
+export type FavoriteFilterType = "all" | "MANGA" | "MANHWA";
+export type FavoriteSortOrder = "recent" | "oldest" | "az" | "za";
 
 interface FavoritesFiltersProps {
   selectedType: string;
-  setSelectedType: (type: string) => void;
+  setSelectedType: (type: FavoriteFilterType) => void;
   sortOrder: string;
-  setSortOrder: (order: string) => void;
+  setSortOrder: (order: FavoriteSortOrder) => void;
   totalCount: number;
   viewMode: "grid" | "list";
   setViewMode: (mode: "grid" | "list") => void;
 }
 
-const sortOptions = [
-  { id: "recent", label: "Más recientes" },
-  { id: "oldest", label: "Más antiguos" },
-  { id: "az", label: "Alfabético (A - Z)" },
-  { id: "za", label: "Alfabético (Z - A)" },
+const sortOptions: {
+  id: FavoriteSortOrder;
+  label: string;
+  meta?: string;
+  icon: React.ReactNode;
+}[] = [
+  {
+    id: "recent",
+    label: "Más recientes",
+    icon: <ArrowDownWideNarrow size={14} strokeWidth={1.85} />,
+  },
+  {
+    id: "oldest",
+    label: "Más antiguos",
+    icon: <ArrowUpNarrowWide size={14} strokeWidth={1.85} />,
+  },
+  {
+    id: "az",
+    label: "Alfabético",
+    meta: "A–Z",
+    icon: <ArrowUpAZ size={14} strokeWidth={1.85} />,
+  },
+  {
+    id: "za",
+    label: "Alfabético",
+    meta: "Z–A",
+    icon: <ArrowDownZA size={14} strokeWidth={1.85} />,
+  },
 ];
 
 export default function FavoritesFilters({
@@ -25,21 +63,25 @@ export default function FavoritesFilters({
   setSelectedType,
   sortOrder,
   setSortOrder,
-  totalCount,
   viewMode,
   setViewMode,
 }: FavoritesFiltersProps) {
-  
   const [isSortOpen, setIsSortOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const toggleViewMode = () => {
-    setViewMode(viewMode === "grid" ? "list" : "grid");
-  };
+  const normalizedType: FavoriteFilterType =
+    selectedType.toUpperCase() === "MANGA"
+      ? "MANGA"
+      : selectedType.toUpperCase() === "MANHWA"
+        ? "MANHWA"
+        : "all";
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
         setIsSortOpen(false);
       }
     };
@@ -47,91 +89,153 @@ export default function FavoritesFilters({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const currentSortLabel = sortOptions.find((opt) => opt.id === sortOrder)?.label || "Ordenar";
+  const currentSort =
+    sortOptions.find((opt) => opt.id === sortOrder) ?? sortOptions[0];
+
+  const toggleViewMode = () => {
+    setViewMode(viewMode === "grid" ? "list" : "grid");
+  };
+
+  const tabs: {
+    id: FavoriteFilterType;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: "all",
+      label: "Todos",
+      icon: <Layers size={14} strokeWidth={1.85} />,
+    },
+    {
+      id: "MANGA",
+      label: "Mangas",
+      icon: <BookOpen size={14} strokeWidth={1.85} />,
+    },
+    {
+      id: "MANHWA",
+      label: "Manhwas",
+      icon: <Flame size={14} strokeWidth={1.85} />,
+    },
+  ];
 
   return (
-    <div className="flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-4 py-4 overflow-visible relative z-30">
-      
-      {/* Filtros por tipo */}
-      <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 bg-[#141226]/80 p-2 border border-violet-500/10 rounded-2xl shadow-lg backdrop-blur-md">
-        <button
-          onClick={() => setSelectedType("all")}
-          className={`flex items-center justify-center sm:justify-start gap-2 py-2 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
-            selectedType === "all"
-              ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/20 border border-violet-400/30"
-              : "bg-transparent text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
-        >
-          <Sparkles size={14} className={selectedType === "all" ? "text-white" : "text-violet-400"} />
-          <span>Todos</span>
-        </button>
-
-        <button
-          onClick={() => setSelectedType("manga")}
-          className={`flex items-center justify-center sm:justify-start gap-2 py-2 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
-            selectedType === "manga"
-              ? "bg-gradient-to-r from-pink-600 to-rose-600 text-white shadow-md shadow-pink-500/20 border border-pink-400/30"
-              : "bg-transparent text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
-        >
-          <BookOpen size={14} className={selectedType === "manga" ? "text-white" : "text-pink-400"} />
-          <span>Mangas</span>
-        </button>
-
-        <button
-          onClick={() => setSelectedType("manhwa")}
-          className={`flex items-center justify-center sm:justify-start gap-2 py-2 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
-            selectedType === "manhwa"
-              ? "bg-gradient-to-r from-red-600 to-orange-600 text-white shadow-md shadow-red-500/20 border border-red-400/30"
-              : "bg-transparent text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
-        >
-          <Flame size={14} className={selectedType === "manhwa" ? "text-white" : "text-red-400"} />
-          <span>Manhwas</span>
-        </button>
+    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.06] pb-3.5 relative z-30">
+      {/* Tabs simétricos con subrayado animado */}
+      <div
+        role="tablist"
+        aria-label="Filtrar favoritos por tipo"
+        className="grid grid-cols-3 sm:inline-flex items-center gap-2 sm:gap-6"
+      >
+        {tabs.map((tab) => {
+          const active = normalizedType === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedType(tab.id)}
+              className={`group relative inline-flex items-center justify-center gap-2 px-2 py-1.5 text-xs sm:text-sm font-medium transition-colors motion-reduce:transition-none cursor-pointer ${
+                active ? "text-sky-200" : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              <span
+                className={`transition-transform duration-200 motion-reduce:transition-none ${
+                  active
+                    ? "text-sky-400 scale-105"
+                    : "text-neutral-500 group-hover:text-neutral-300"
+                }`}
+              >
+                {tab.icon}
+              </span>
+              <span>{tab.label}</span>
+              <span
+                className={`pointer-events-none absolute left-0 right-0 -bottom-[15px] h-[2px] rounded-full bg-sky-400 transition-transform duration-200 origin-center motion-reduce:transition-none ${
+                  active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-50"
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          );
+        })}
       </div>
 
-      {/* Contenedor derecho */}
-      <div className="flex items-center justify-between gap-3 bg-[#141226]/80 px-4 py-2.5 sm:py-2 border border-violet-500/10 rounded-2xl shadow-lg backdrop-blur-md overflow-visible">
-        <span className="text-xs text-neutral-400 whitespace-nowrap flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-violet-400 animate-pulse" />
-          <strong className="text-white font-bold">{totalCount}</strong> obras
-        </span>
-
-        <div className="h-4 w-[1px] bg-white/10" />
-
-        {/* Dropdown de ordenamiento con posicionamiento seguro */}
-        <div className="relative overflow-visible" ref={dropdownRef}>
+      {/* Controles derechos minimalistas */}
+      <div className="flex items-center justify-end gap-3 text-xs">
+        {/* Dropdown de orden limpio */}
+        <div className="relative" ref={dropdownRef}>
           <button
-            onClick={() => setIsSortOpen(!isSortOpen)}
-            className="flex items-center gap-2 bg-transparent text-neutral-300 text-xs font-medium pl-2 pr-2 py-1 hover:text-white transition-colors cursor-pointer focus:outline-none"
+            type="button"
+            aria-expanded={isSortOpen}
+            aria-haspopup="listbox"
+            onClick={() => setIsSortOpen((prev) => !prev)}
+            className="group inline-flex items-center gap-2 py-1.5 px-2 rounded-lg text-neutral-300 hover:text-white hover:bg-white/[0.04] transition-colors motion-reduce:transition-none cursor-pointer"
           >
-            <ArrowUpDown size={13} className="text-violet-400 flex-shrink-0" />
-            <span className="truncate max-w-[110px] sm:max-w-none">{currentSortLabel}</span>
-            <span className={`text-[10px] text-violet-400 transition-transform duration-200 ${isSortOpen ? "rotate-180" : ""}`}>
-              ▼
+            <span className="text-sky-400 transition-transform duration-200 motion-reduce:transition-none group-hover:scale-105">
+              {currentSort.icon}
             </span>
+            <span className="font-medium">{currentSort.label}</span>
+            {currentSort.meta && (
+              <span className="text-[11px] text-neutral-400 tabular-nums">
+                {currentSort.meta}
+              </span>
+            )}
+            <ChevronDown
+              size={14}
+              strokeWidth={1.85}
+              className={`text-neutral-500 transition-transform duration-200 motion-reduce:transition-none ${
+                isSortOpen
+                  ? "rotate-180 text-sky-400"
+                  : "group-hover:text-neutral-300"
+              }`}
+            />
           </button>
 
           {isSortOpen && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-[#141226] border border-violet-500/20 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+            <div
+              role="listbox"
+              aria-label="Ordenar favoritos"
+              className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#0d1526]/95 p-1.5 shadow-2xl backdrop-blur-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+            >
               {sortOptions.map((option) => {
                 const isSelected = sortOrder === option.id;
                 return (
                   <button
                     key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onClick={() => {
                       setSortOrder(option.id);
                       setIsSortOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs transition-all cursor-pointer text-left ${
+                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors cursor-pointer text-left ${
                       isSelected
-                        ? "text-violet-300 bg-violet-500/15 font-semibold"
-                        : "text-neutral-400 hover:text-white hover:bg-white/5 font-medium"
+                        ? "bg-sky-500/15 text-sky-200 font-semibold"
+                        : "text-neutral-300 hover:bg-white/[0.05] hover:text-white"
                     }`}
                   >
-                    <span>{option.label}</span>
-                    {isSelected && <Check size={13} className="text-violet-400" />}
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={
+                          isSelected ? "text-sky-400" : "text-neutral-400"
+                        }
+                      >
+                        {option.icon}
+                      </span>
+                      <span className="truncate">{option.label}</span>
+                    </span>
+
+                    <span className="flex items-center gap-1.5 flex-shrink-0">
+                      {option.meta && (
+                        <span className="text-[10px] text-neutral-400 tabular-nums">
+                          {option.meta}
+                        </span>
+                      )}
+                      {isSelected && (
+                        <Check size={13} className="text-sky-400" />
+                      )}
+                    </span>
                   </button>
                 );
               })}
@@ -139,38 +243,41 @@ export default function FavoritesFilters({
           )}
         </div>
 
-        <div className="h-4 w-[1px] bg-white/10" />
+        <span className="h-3.5 w-[1px] bg-white/10" aria-hidden="true" />
 
-        {/* Botón de vista */}
+        {/* Botón único de vista sin fondo ni caja */}
         <button
+          type="button"
           onClick={toggleViewMode}
-          title={viewMode === "grid" ? "Cambiar a vista de lista" : "Cambiar a vista de cuadrícula"}
-          className="relative p-2 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-400 hover:bg-violet-500/20 hover:border-violet-500/40 transition-all duration-300 active:scale-95 cursor-pointer flex items-center justify-center overflow-hidden group shadow-sm"
+          aria-label={
+            viewMode === "grid"
+              ? "Cambiar a vista vertical"
+              : "Cambiar a vista en cuadrícula"
+          }
+          aria-pressed={viewMode === "list"}
+          title={viewMode === "grid" ? "Vista vertical" : "Vista cuadrícula"}
+          className="relative h-8 w-8 rounded-lg text-neutral-300 hover:text-sky-300 active:scale-95 transition-all duration-200 motion-reduce:transition-none cursor-pointer flex items-center justify-center overflow-hidden"
         >
-          <div className="relative w-4 h-4 flex items-center justify-center">
-            <span
-              className={`absolute inset-0 flex items-center justify-center transition-all duration-300 transform ${
-                viewMode === "grid"
-                  ? "rotate-0 scale-100 opacity-100"
-                  : "rotate-90 scale-50 opacity-0"
-              }`}
-            >
-              <LayoutGrid size={16} />
-            </span>
-            <span
-              className={`absolute inset-0 flex items-center justify-center transition-all duration-300 transform ${
-                viewMode === "list"
-                  ? "rotate-0 scale-100 opacity-100"
-                  : "-rotate-90 scale-50 opacity-0"
-              }`}
-            >
-              <Menu size={16} />
-            </span>
-          </div>
+          <span
+            className={`absolute inset-0 flex items-center justify-center transition-all duration-300 motion-reduce:transition-none ${
+              viewMode === "grid"
+                ? "rotate-0 scale-100 opacity-100"
+                : "-rotate-90 scale-50 opacity-0"
+            }`}
+          >
+            <LayoutGrid size={18} strokeWidth={1.85} />
+          </span>
+          <span
+            className={`absolute inset-0 flex items-center justify-center transition-all duration-300 motion-reduce:transition-none ${
+              viewMode === "list"
+                ? "rotate-0 scale-100 opacity-100"
+                : "rotate-90 scale-50 opacity-0"
+            }`}
+          >
+            <List size={18} strokeWidth={1.85} />
+          </span>
         </button>
-
       </div>
-
     </div>
   );
 }

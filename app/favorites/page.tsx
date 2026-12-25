@@ -6,8 +6,10 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import FavoritesClientList from "@/components/favorites/FavoritesClientList";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = {
-  title: "Tus Favoritos | Mangas Rem",
+  title: "Tus Favoritos | AI Mangas",
   description: "Tus mangas y manhwas guardados en tu colección personal.",
 };
 
@@ -20,18 +22,27 @@ export default async function FavoritesPage() {
       <Navbar />
 
       <main className="flex-grow p-4 md:p-6 lg:p-8">
-        <div className="max-w-[1200px] mx-auto flex flex-col gap-8 animate-in fade-in duration-500">
-          <div className="flex flex-col items-center justify-center gap-2 border-b border-white/10 pb-6 text-center">
-            <h1 className="text-2xl md:text-3xl font-extrabold flex items-center justify-center gap-3">
-              <Bookmark className="text-sky-400 fill-sky-400/20" size={28} />
-              Tus Favoritos
-            </h1>
-          </div>
+        <div className="max-w-[1200px] mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
+          <header className="relative pt-1 pb-4">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex w-fit select-none items-center gap-2 border-t border-sky-400/60 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.26em] text-sky-300/80">
+                <Bookmark size={11} strokeWidth={2.2} className="text-sky-400" />
+                <span>Biblioteca</span>
+              </div>
+
+              <h1 className="text-3xl sm:text-[36px] font-semibold tracking-[-0.03em] leading-[1.08] text-white">
+                Tus Favoritos
+                <span className="text-sky-400">.</span>
+              </h1>
+            </div>
+          </header>
 
           {!userId ? (
             <div className="flex flex-col items-center justify-center py-24 text-center bg-white/[0.02] border border-white/5 rounded-2xl p-8">
               <Bookmark size={48} className="text-neutral-600 mb-4 animate-pulse" />
-              <h3 className="text-lg font-bold text-neutral-300 mb-1">Acceso restringido</h3>
+              <h3 className="text-lg font-bold text-neutral-300 mb-1">
+                Acceso restringido
+              </h3>
               <p className="text-neutral-500 text-xs max-w-sm mb-6">
                 Necesitas iniciar sesión para ver y administrar tu lista de favoritos.
               </p>
@@ -60,7 +71,9 @@ async function FavoritesWrapper({ userId }: { userId: string }) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center bg-white/[0.02] border border-white/5 rounded-2xl p-8">
         <BookOpen size={48} className="text-neutral-600 mb-4" />
-        <h3 className="text-lg font-bold text-neutral-300 mb-1">No tienes favoritos aún</h3>
+        <h3 className="text-lg font-bold text-neutral-300 mb-1">
+          No tienes favoritos aún
+        </h3>
         <p className="text-neutral-500 text-xs max-w-sm mb-6">
           Explora nuestro catálogo y guarda tus títulos preferidos haciendo clic en el botón de favoritos de cada obra.
         </p>
