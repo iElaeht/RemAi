@@ -6,6 +6,7 @@ import ScrollManager from '@/components/layout/ScrollManager';
 import { MaintenanceProvider } from '@/context/MaintenanceContext';
 import { AuthProvider } from '@/context/AuthContext';
 import MaintenanceModal from '@/components/errors/MaintenanceModal';
+import CookieBanner from '@/components/layout/CookieBanner';
 import './globals.css';
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AuthProvider>
               <main className="flex-1 w-full flex flex-col">
                 {children}
+                <CookieBanner />
               </main>
             </AuthProvider>
           </SecurityGuard>

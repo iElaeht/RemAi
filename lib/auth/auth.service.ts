@@ -778,10 +778,12 @@ const DEVICE_ALERT_SETTINGS_URL = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://
 export async function createAuthSession({
   userId,
   deviceAgent,
+  deviceId,
   ipAddress,
 }: {
   userId: string;
   deviceAgent?: string | null;
+  deviceId?: string | null;
   ipAddress?: string | null;
 }) {
   const { token, tokenHash } = generateSessionToken();
@@ -790,18 +792,29 @@ export async function createAuthSession({
     now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
   );
 
+  const deviceIdHash = deviceId ? crypto.createHash("sha256").update(deviceId).digest("hex") : null;
+
   const previousSessions = await prisma.session.findMany({
     where: {
       userId,
       revokedAt: null,
       expiresAt: { gt: now },
     },
-    select: { id: true, deviceAgent: true, createdAt: true },
+    select: { id: true, deviceAgent: true, deviceId: true, createdAt: true },
   });
 
+  // Buscar el deviceId en TODAS las sesiones del usuario (incluidas revocadas por logout normal)
+  // para no tratar como "nuevo dispositivo" al volver a entrar desde el mismo navegador.
+  const allSessions = await prisma.session.findMany({
+    where: { userId },
+    select: { id: true, deviceId: true },
+  });
+
+  const knownDeviceId =
+    deviceIdHash ? allSessions.some((s) => s.deviceId === deviceIdHash) : false;
+
   const isNewDevice =
-    previousSessions.length > 0 &&
-    !previousSessions.some((s) => s.deviceAgent === deviceAgent);
+    deviceIdHash ? !knownDeviceId : previousSessions.length > 0 && !previousSessions.some((s) => s.deviceAgent === deviceAgent);
 
   const [createdSession] = await prisma.$transaction([
     prisma.session.create({
@@ -809,6 +822,7 @@ export async function createAuthSession({
         userId,
         tokenHash,
         deviceAgent,
+        deviceId: deviceIdHash,
         ipAddress,
         lastUsedAt: now,
         revokedAt: null,
@@ -893,7 +907,7 @@ export async function revokeSession(
   const now = new Date();
   const result = await prisma.session.updateMany({
     where: { id: sessionId, userId, revokedAt: null },
-    data: { revokedAt: now },
+    data: { revokedAt: now, deviceId: null },
   });
 
   if (result.count === 0) {

@@ -60,6 +60,7 @@ model Session {
   userId      String
   tokenHash   String    @unique
   deviceAgent String?
+  deviceId    String?
   ipAddress   String?
   lastUsedAt  DateTime  @default(now())
   revokedAt   DateTime?
@@ -71,6 +72,7 @@ model Session {
   @@index([userId])
   @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt])
+  @@index([deviceId])
   @@map("sessions")
 }
 

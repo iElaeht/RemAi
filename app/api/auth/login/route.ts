@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateUser, createAuthSession } from "@/lib/auth/auth.service";
+import crypto from "node:crypto";
 
 const loginSchema = z.object({
   emailOrUsername: z.string().trim().min(1, "Requerido"),
@@ -14,7 +15,7 @@ type AuthServiceError = {
   remainingAttempts?: number;
 };
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
@@ -36,9 +37,13 @@ export async function POST(req: Request) {
       userAgent,
     });
 
+    const existingDeviceId = req.cookies.get("remai_device_id")?.value ?? null;
+    const deviceId = existingDeviceId ?? crypto.randomBytes(32).toString("hex");
+
     const { token } = await createAuthSession({
       userId: user.id,
       deviceAgent: userAgent,
+      deviceId,
       ipAddress,
     });
 
@@ -59,6 +64,16 @@ export async function POST(req: Request) {
       secure: process.env.NODE_ENV === "production",
       maxAge: 14 * 24 * 60 * 60,
     });
+
+    if (!existingDeviceId) {
+      res.cookies.set("remai_device_id", deviceId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 365 * 24 * 60 * 60,
+      });
+    }
 
     return res;
   } catch (err) {
