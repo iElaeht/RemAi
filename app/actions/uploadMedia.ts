@@ -17,9 +17,15 @@ interface UploadMediaParams {
 
 const MAX_BYTES_BY_KIND: Record<MediaUploadKind, number> = {
   avatar: 5 * 1024 * 1024,
-  banner: 10 * 1024 * 1024,
-  comment: 5 * 1024 * 1024,
+  banner: 25 * 1024 * 1024,
+  comment: 10 * 1024 * 1024,
 };
+
+function sanitizeAttachmentName(rawName: string): string {
+  const base = path.basename(rawName || "archivo").replace(/[\r\n"]/g, "").trim();
+  const safe = base.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+  return safe || "archivo";
+}
 
 function toStorageCategory(type: MediaUploadKind): MediaCategory {
   switch (type) {
@@ -43,7 +49,12 @@ export async function uploadMediaAction({ file, type }: UploadMediaParams) {
     return { success: false, error: "Archivo inválido" };
   }
 
-  const maxBytes = MAX_BYTES_BY_KIND[type];
+  const normalizedMime = (file.type || "").toLowerCase().trim();
+  const maxBytes =
+    type === "comment" && normalizedMime !== "image/gif"
+      ? 5 * 1024 * 1024
+      : MAX_BYTES_BY_KIND[type];
+
   if (file.size <= 0 || file.size > maxBytes) {
     return {
       success: false,
@@ -64,11 +75,15 @@ export async function uploadMediaAction({ file, type }: UploadMediaParams) {
 
     const normalizedRelative = result.relativePath.replace(/^\/+/, "");
     const version = Date.now();
+    const attachmentName = sanitizeAttachmentName(file.name);
 
     return {
       success: true,
       url: `/api/media/${normalizedRelative}?v=${version}`,
       filename: normalizedRelative,
+      storedFileName: result.fileName,
+      mimeType: normalizedMime || "application/octet-stream",
+      attachmentName,
     };
   } catch (err) {
     console.error(`[uploadMediaAction:${type}]`, err);

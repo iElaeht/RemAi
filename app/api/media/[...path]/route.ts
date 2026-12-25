@@ -1,63 +1,101 @@
 import { NextResponse } from "next/server";
-import fs from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 
 const UPLOADS_ROOT = path.resolve(process.cwd(), "uploads");
 
-function isSafeRelativePath(relPath: string): boolean {
-  if (relPath.includes("..")) return false;
-  if (relPath.startsWith("/")) return false;
-  if (relPath.includes("\\")) return false;
-  const resolved = path.resolve(UPLOADS_ROOT, relPath);
-  return resolved.startsWith(UPLOADS_ROOT);
+const MIME_BY_EXT: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".pdf": "application/pdf",
+};
+
+function sanitizeDownloadFilename(name: string, fallbackExt: string): string {
+  const base = path.basename(name).replace(/[\r\n"]/g, "").trim();
+  const safe = base.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+  if (!safe || safe === "." || safe === "..") {
+    return `archivo${fallbackExt || ""}`;
+  }
+  return path.extname(safe) ? safe : `${safe}${fallbackExt || ""}`;
+}
+
+function resolveSafeMediaPath(
+  pathParts: string[],
+): { relPath: string; fullPath: string } | null {
+  if (!Array.isArray(pathParts) || pathParts.length === 0) return null;
+  if (
+    pathParts.some(
+      (part) => !part || part === "." || part === ".." || part.includes("\\"),
+    )
+  ) {
+    return null;
+  }
+
+  const relPath = pathParts.join("/");
+  const fullPath = path.resolve(UPLOADS_ROOT, relPath);
+  if (!fullPath.startsWith(`${UPLOADS_ROOT}${path.sep}`)) {
+    return null;
+  }
+  return { relPath, fullPath };
 }
 
 export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ path: string[] }> }
+  req: Request,
+  { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path: pathParts } = await params;
-  const relPath = pathParts.join("/");
+  const safe = resolveSafeMediaPath(pathParts);
 
-  if (!isSafeRelativePath(relPath)) {
+  if (!safe) {
     return NextResponse.json({ error: "Ruta no válida" }, { status: 400 });
   }
 
-  const fullPath = path.resolve(UPLOADS_ROOT, relPath);
-
   try {
-    if (!fs.existsSync(fullPath)) {
-      return NextResponse.json({ error: "Archivo no encontrado" }, { status: 404 });
+    const stat = await fs.stat(safe.fullPath).catch(() => null);
+    if (!stat || !stat.isFile()) {
+      return NextResponse.json(
+        { error: "Archivo no encontrado" },
+        { status: 404 },
+      );
     }
 
-    const stat = fs.statSync(fullPath);
-    if (!stat.isFile()) {
-      return NextResponse.json({ error: "No es un archivo" }, { status: 400 });
-    }
+    const ext = path.extname(safe.fullPath).toLowerCase();
+    const contentType = MIME_BY_EXT[ext] ?? "application/octet-stream";
+    const fileBuffer = await fs.readFile(safe.fullPath);
 
-    const ext = path.extname(fullPath).toLowerCase();
-    const mimeMap: Record<string, string> = {
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".png": "image/png",
-      ".gif": "image/gif",
-      ".webp": "image/webp",
-      ".svg": "image/svg+xml",
-      ".mp4": "video/mp4",
-      ".webm": "video/webm",
-      ".pdf": "application/pdf",
+    const { searchParams } = new URL(req.url);
+    const wantsDownload = searchParams.get("download") === "1";
+
+    const isMutableSlot =
+      safe.relPath.includes("/avatar/") || safe.relPath.includes("/banner/");
+
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Length": String(stat.size),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": isMutableSlot
+        ? "public, max-age=60, must-revalidate"
+        : "public, max-age=31536000, immutable",
     };
-    const contentType = mimeMap[ext] || "application/octet-stream";
 
-    const fileBuffer = fs.readFileSync(fullPath);
+    if (wantsDownload) {
+      const downloadName = sanitizeDownloadFilename(
+        path.basename(safe.fullPath),
+        ext,
+      );
+      headers["Content-Disposition"] =
+        `attachment; filename="${downloadName}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`;
+    } else {
+      headers["Content-Disposition"] = "inline";
+    }
 
-    return new NextResponse(fileBuffer, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
+    return new NextResponse(fileBuffer, { status: 200, headers });
   } catch (err) {
     console.error("Error serving media:", err);
     return NextResponse.json({ error: "Error interno" }, { status: 500 });

@@ -1,8 +1,19 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
-import { ChevronDown, ChevronUp, ArrowDownWideNarrow } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  Loader2,
+  LogIn,
+  MessageSquare,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { Comment } from "@/types/comment";
 import CommentItem from "./CommentItem";
 import CommentBox from "./CommentBox";
@@ -14,296 +25,470 @@ interface CommentsProps {
 
 type CommentNode = Comment & { replies: CommentNode[] };
 
+export type CommentMediaPatch = {
+  imageUrl?: string | null;
+  attachmentKey?: string | null;
+  attachmentMime?: string | null;
+  attachmentName?: string | null;
+};
+
 type ConfirmAction = {
   type: "delete";
   id: string;
-  onConfirm: () => void;
 };
+
+function collectDescendantIds(rootId: string, all: Comment[]): Set<string> {
+  const toDelete = new Set<string>([rootId]);
+  let added = true;
+
+  while (added) {
+    added = false;
+    for (const c of all) {
+      if (c.parentId && toDelete.has(c.parentId) && !toDelete.has(c.id)) {
+        toDelete.add(c.id);
+        added = true;
+      }
+    }
+  }
+
+  return toDelete;
+}
 
 export default function Comments({ initialComments, mangaId }: CommentsProps) {
   const { isAuthenticated } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const deletingIdRef = useRef<string | null>(null);
 
-  const isSignedIn = isAuthenticated;
+  useEffect(() => {
+    if (!confirmAction && !showAuthModal) return;
 
-  const performDelete = async (id: string) => {
-    try {
-      const res = await fetch(`/api/comments?id=${id}`, {
-        method: "DELETE",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-      });
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
 
-      if (!res.ok) {
-        alert("No se pudo eliminar el comentario");
-        return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isDeleting) {
+        setConfirmAction(null);
+        setShowAuthModal(false);
       }
+    };
 
-      setComments((prev) => prev.filter((c) => c.id !== id));
-    } catch {
-      alert("Error inesperado al eliminar.");
-    }
-  };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [confirmAction, showAuthModal, isDeleting]);
 
-  const onUpdate = (id: string, content: string) => {
+  const handleCommentAdded = useCallback((newComment: Comment) => {
+    setFeedbackError(null);
     setComments((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, content } : c))
+      prev.some((c) => c.id === newComment.id) ? prev : [...prev, newComment],
     );
-  };
+  }, []);
+
+  const handleCommentUpdated = useCallback(
+    (id: string, content: string, mediaPatch?: CommentMediaPatch) => {
+      setFeedbackError(null);
+      const updatedAt = new Date().toISOString();
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                content,
+                ...(mediaPatch ?? {}),
+                updatedAt,
+              }
+            : c,
+        ),
+      );
+    },
+    [],
+  );
+
+  const performDelete = useCallback(
+    async (id: string) => {
+      if (deletingIdRef.current) return;
+      deletingIdRef.current = id;
+      setIsDeleting(true);
+      setFeedbackError(null);
+
+      try {
+        const params = new URLSearchParams({ id, mangaId });
+        const res = await fetch(`/api/comments?${params.toString()}`, {
+          method: "DELETE",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+        });
+
+        if (!res.ok) {
+          setFeedbackError("No se pudo eliminar el comentario.");
+          return;
+        }
+
+        setComments((prev) => {
+          const idsToDelete = collectDescendantIds(id, prev);
+          return prev.filter((c) => !idsToDelete.has(c.id));
+        });
+        setConfirmAction(null);
+      } catch {
+        setFeedbackError("Error inesperado al eliminar el comentario.");
+      } finally {
+        deletingIdRef.current = null;
+        setIsDeleting(false);
+      }
+    },
+    [mangaId],
+  );
 
   const commentTree = useMemo(() => {
-    const map: Record<string, CommentNode> = {};
+    const map = new Map<string, CommentNode>();
     const tree: CommentNode[] = [];
+
     const sortedComments = [...comments].sort((a: Comment, b: Comment) => {
       const dateA = new Date(a.createdAt).getTime();
       const dateB = new Date(b.createdAt).getTime();
-      return sortOrder === "desc" ? dateB - dateA : dateA - dateB;
+      const safeA = Number.isFinite(dateA) ? dateA : 0;
+      const safeB = Number.isFinite(dateB) ? dateB : 0;
+      return sortOrder === "desc" ? safeB - safeA : safeA - safeB;
     });
-    sortedComments.forEach((c) => (map[c.id] = { ...c, replies: [] }));
-    Object.values(map).forEach((c) => {
-      if (c.parentId && map[c.parentId]) map[c.parentId].replies.push(c);
-      else tree.push(c);
-    });
+
+    for (const c of sortedComments) {
+      map.set(c.id, { ...c, replies: [] });
+    }
+
+    for (const node of map.values()) {
+      if (node.parentId && map.has(node.parentId)) {
+        map.get(node.parentId)!.replies.push(node);
+      } else {
+        tree.push(node);
+      }
+    }
+
     return tree;
   }, [comments, sortOrder]);
 
+  const handleConfirmCancel = useCallback((action: () => void) => {
+    action();
+  }, []);
+
+  const canUsePortal = typeof document !== "undefined";
+
   return (
-    <div className="w-full flex flex-col gap-6 mt-12 bg-[#0f172a] p-5 md:p-10 rounded-3xl border border-white/10 shadow-2xl">
-      <div className="flex justify-between items-center border-b border-white/5 pb-4">
-        <h2 className="text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-3">
-          Comentarios
-          <span className="text-neutral-600 font-light hidden md:inline">|</span>
-          <span className="text-pink-500">{comments.length}</span>
-        </h2>
-        <button
-          onClick={() => setSortOrder(sortOrder === "desc" ? "asc" : "desc")}
-          className="flex items-center gap-2 text-xs md:text-sm text-neutral-400 hover:text-white transition-colors"
-        >
-          <ArrowDownWideNarrow size={16} />
-          {sortOrder === "desc" ? "Más recientes" : "Más antiguos"}
-        </button>
-      </div>
+    <section className="w-full flex flex-col gap-6 mt-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-base md:text-lg font-semibold text-white/95 tracking-tight flex items-center gap-1.5">
+            <span className="tabular-nums font-bold">{comments.length}</span>
+            <span>{comments.length === 1 ? "Comentario" : "Comentarios"}</span>
+          </h2>
 
-      {isSignedIn ? (
-        <CommentBox mangaId={mangaId} />
-      ) : (
-        <div
-          onClick={() => setShowAuthModal(true)}
-          className="bg-white/5 border border-dashed border-white/10 p-4 rounded-xl text-center cursor-pointer hover:bg-white/10 transition-all"
-        >
-          <p className="text-neutral-400 text-sm">
-            <span className="text-blue-400 font-semibold underline">Inicia sesión</span> para dejar un comentario
-          </p>
-        </div>
-      )}
+          <span className="text-white/15 select-none">|</span>
 
-      <div className="flex flex-col gap-4 mt-6">
-        {commentTree.map((c) => (
-          <CommentRoot
-            key={c.id}
-            comment={c}
-            onDeleteClick={(id) =>
-              setConfirmAction({ type: "delete", id, onConfirm: () => performDelete(id) })
+          <button
+            type="button"
+            onClick={() =>
+              setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"))
             }
-            setConfirmAction={setConfirmAction}
-            onUpdate={onUpdate}
+            className="inline-flex items-center gap-1.5 py-1 text-xs font-medium text-neutral-400 hover:text-white transition-colors motion-reduce:transition-none cursor-pointer"
+            title="Cambiar orden de comentarios"
+          >
+            {sortOrder === "desc" ? (
+              <>
+                <ArrowDownWideNarrow
+                  size={14}
+                  strokeWidth={1.75}
+                  className="text-neutral-400"
+                />
+                Más recientes
+              </>
+            ) : (
+              <>
+                <ArrowUpNarrowWide
+                  size={14}
+                  strokeWidth={1.75}
+                  className="text-neutral-400"
+                />
+                Más antiguos
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {feedbackError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-200"
+        >
+          <span className="flex items-center gap-2">
+            <AlertTriangle size={14} className="text-rose-400 flex-shrink-0" />
+            {feedbackError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setFeedbackError(null)}
+            className="p-1 text-rose-300/80 hover:text-white rounded-md cursor-pointer"
+            aria-label="Cerrar aviso"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {isAuthenticated ? (
+        <CommentBox mangaId={mangaId} onCommentSent={handleCommentAdded} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowAuthModal(true)}
+          className="w-full bg-white/[0.03] hover:bg-white/[0.06] border border-dashed border-white/10 px-4 py-3.5 rounded-2xl text-left flex items-center gap-2.5 text-sm text-neutral-400 transition-colors motion-reduce:transition-none cursor-pointer"
+        >
+          <MessageSquare
+            size={16}
+            strokeWidth={1.75}
+            className="text-rose-400/80"
           />
-        ))}
-      </div>
-
-      {showAuthModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setShowAuthModal(false)}>
-          <div className="bg-[#0b1120] border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-white mb-4">Iniciar sesión</h3>
-            <p className="text-neutral-400 mb-6">Necesitas iniciar sesión para dejar un comentario.</p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setShowAuthModal(false);
-                  window.location.href = "/login";
-                }}
-                className="flex-1 py-3 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg transition-colors"
-              >
-                Iniciar sesión
-              </button>
-              <button
-                onClick={() => {
-                  setShowAuthModal(false);
-                  window.location.href = "/register";
-                }}
-                className="flex-1 py-3 bg-white/5 border border-white/10 text-white hover:bg-white/10 font-bold rounded-lg transition-colors"
-              >
-                Regístrate
-              </button>
-            </div>
-          </div>
-        </div>
+          <span>
+            <span className="text-rose-400 font-medium">Inicia sesión</span>{" "}
+            para dejar un comentario...
+          </span>
+        </button>
       )}
-    </div>
-  );
-}
 
-function CommentRoot({
-  comment,
-  onDeleteClick,
-  setConfirmAction,
-  onUpdate,
-}: {
-  comment: CommentNode;
-  onDeleteClick: (id: string) => void;
-  setConfirmAction: (action: ConfirmAction | null) => void;
-  onUpdate: (id: string, content: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-4">
-      <CommentView
-        comment={comment}
-        onDeleteClick={() => onDeleteClick(comment.id)}
-        setConfirmAction={setConfirmAction}
-        onUpdate={onUpdate}
-      />
-      {comment.replies.length > 0 && (
-        <div className="ml-12 space-y-3 border-l border-white/5 pl-4">
-          {comment.replies.map((reply) => (
-            <CommentChild
-              key={reply.id}
-              comment={reply}
-              onDeleteClick={() => onDeleteClick(reply.id)}
-              setConfirmAction={setConfirmAction}
-              onUpdate={onUpdate}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CommentChild({
-  comment,
-  onDeleteClick,
-  setConfirmAction,
-  onUpdate,
-}: {
-  comment: CommentNode;
-  onDeleteClick: (id: string) => void;
-  setConfirmAction: (action: ConfirmAction | null) => void;
-  onUpdate: (id: string, content: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <CommentView
-        comment={comment}
-        onDeleteClick={() => onDeleteClick(comment.id)}
-        setConfirmAction={setConfirmAction}
-        onUpdate={onUpdate}
-      />
-    </div>
-  );
-}
-
-function CommentView({
-  comment,
-  onDeleteClick,
-  setConfirmAction,
-  onUpdate,
-}: {
-  comment: CommentNode;
-  onDeleteClick: () => void;
-  setConfirmAction: (action: ConfirmAction | null) => void;
-  onUpdate: (id: string, content: string) => void;
-}) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editContent, setEditContent] = useState(comment.content);
-  const [showConfirm, setShowConfirm] = useState(false);
-
-  const handleSave = async () => {
-    if (!editContent.trim()) return;
-    try {
-      const res = await fetch(`/api/comments?id=${comment.id}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: editContent }),
-      });
-
-      if (!res.ok) {
-        alert("No se pudo actualizar el comentario");
-        return;
-      }
-
-      onUpdate(comment.id, editContent);
-      setIsEditing(false);
-    } catch {
-      alert("Error inesperado al actualizar.");
-    }
-  };
-
-  return (
-    <div className="bg-[#1e293b]/40 border border-white/[0.05] rounded-2xl p-5 transition-all hover:bg-[#1e293b]/60 flex flex-col gap-3 shadow-sm">
-      <div className="flex justify-between items-start gap-4">
-        <div className="flex items-center gap-3">
-          <div className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-white/10 flex-shrink-0">
-            <img
-              src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.username || "user"}`}
-              alt="Avatar"
-              className="w-full h-full object-cover"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.username || "default"}`;
-              }}
-            />
+      <div className="flex flex-col divide-y divide-white/[0.06]">
+        {commentTree.length === 0 ? (
+          <div className="py-10 text-center text-sm text-neutral-500">
+            Aún no hay comentarios. ¡Sé el primero en opinar!
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold text-white">{comment.username}</span>
-            <span className="text-xs text-neutral-500">{new Date(comment.createdAt).toLocaleDateString()}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setEditContent(comment.content);
-              setIsEditing(true);
-            }}
-            className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-          </button>
-          <button
-            onClick={() => setShowConfirm(true)}
-            className="p-1.5 text-neutral-400 hover:text-red-400 transition-colors"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-          </button>
-        </div>
-      </div>
-
-      <div className="prose prose-sm text-neutral-200 max-w-none">
-        {isEditing ? (
-          <div className="w-full bg-transparent outline-none text-sm min-h-[50px] break-words leading-relaxed" onInput={(e) => setEditContent(e.currentTarget.innerText)} contentEditable suppressContentEditableWarning dangerouslySetInnerHTML={{ __html: editContent }} />
         ) : (
-          comment.content
+          commentTree.map((c) => (
+            <div key={c.id} className="py-5 first:pt-2 last:pb-2">
+              <CommentThread
+                node={c}
+                depth={0}
+                onDeleteClick={(id) =>
+                  setConfirmAction({
+                    type: "delete",
+                    id,
+                  })
+                }
+                onReplyAdded={handleCommentAdded}
+                onCommentUpdated={handleCommentUpdated}
+                onConfirmCancel={handleConfirmCancel}
+              />
+            </div>
+          ))
         )}
       </div>
 
-      {isEditing && (
-        <div className="flex gap-2 mt-2">
-          <button onClick={handleSave} className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors">Guardar</button>
-          <button onClick={() => setIsEditing(false)} className="px-3 py-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs rounded transition-colors">Cancelar</button>
-        </div>
-      )}
+      {canUsePortal &&
+        confirmAction &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
+            onClick={() => {
+              if (!isDeleting) setConfirmAction(null);
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-comment-title"
+          >
+            <div
+              className="relative bg-[#0b1120] border border-white/10 rounded-2xl p-6 max-w-sm w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setConfirmAction(null)}
+                className="absolute top-3.5 right-3.5 p-1.5 text-neutral-400 hover:text-white disabled:opacity-40 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
 
-      {showConfirm && (
-        <div className="bg-[#1e293b] border border-red-500/30 rounded-lg p-4 mt-4">
-          <p className="text-sm text-red-400 mb-4">¿Estás seguro de que quieres eliminar este comentario?</p>
-          <div className="flex gap-2">
-            <button onClick={() => { setShowConfirm(false); onDeleteClick(); }} className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white text-xs rounded transition-colors">Eliminar</button>
-            <button onClick={() => setShowConfirm(false)} className="px-3 py-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs rounded transition-colors">Cancelar</button>
-          </div>
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="w-8 h-8 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-400">
+                  <Trash2 size={15} />
+                </div>
+                <h3
+                  id="delete-comment-title"
+                  className="text-base font-semibold text-white"
+                >
+                  Eliminar comentario
+                </h3>
+              </div>
+
+              <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
+                ¿Estás seguro de eliminar este comentario?
+              </p>
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmAction(null)}
+                  className="flex-1 py-2.5 bg-white/[0.05] border border-white/10 text-neutral-200 hover:bg-white/10 disabled:opacity-40 text-sm font-medium rounded-xl transition-colors motion-reduce:transition-none cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <X size={15} strokeWidth={1.75} />
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    void performDelete(confirmAction.id);
+                  }}
+                  className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-400 disabled:opacity-50 text-white text-sm font-semibold rounded-xl transition-colors motion-reduce:transition-none cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  {isDeleting ? (
+                    <Loader2
+                      size={15}
+                      strokeWidth={2}
+                      className="animate-spin motion-reduce:animate-none"
+                    />
+                  ) : (
+                    <Trash2 size={15} strokeWidth={1.75} />
+                  )}
+                  {isDeleting ? "Eliminando..." : "Eliminar"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {canUsePortal &&
+        showAuthModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
+            onClick={() => setShowAuthModal(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-title"
+          >
+            <div
+              className="relative bg-[#0b1120] border border-white/10 rounded-2xl p-6 max-w-sm w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+                className="absolute top-3.5 right-3.5 p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
+
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="w-8 h-8 rounded-full bg-rose-500/15 flex items-center justify-center text-rose-400">
+                  <LogIn size={15} />
+                </div>
+                <h3
+                  id="auth-modal-title"
+                  className="text-base font-semibold text-white"
+                >
+                  Inicia sesión para comentar
+                </h3>
+              </div>
+
+              <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
+                Necesitas una cuenta para publicar comentarios, responder o
+                adjuntar imágenes.
+              </p>
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAuthModal(false);
+                    window.location.href = "/register";
+                  }}
+                  className="flex-1 py-2.5 bg-white/[0.05] border border-white/10 text-neutral-200 hover:bg-white/10 text-sm font-medium rounded-xl transition-colors motion-reduce:transition-none cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <UserPlus size={15} strokeWidth={1.75} />
+                  Registrarse
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAuthModal(false);
+                    window.location.href = "/login";
+                  }}
+                  className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-400 text-white text-sm font-semibold rounded-xl transition-colors motion-reduce:transition-none cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <LogIn size={15} strokeWidth={1.75} />
+                  Iniciar sesión
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </section>
+  );
+}
+
+function CommentThread({
+  node,
+  depth = 0,
+  onDeleteClick,
+  onReplyAdded,
+  onCommentUpdated,
+  onConfirmCancel,
+}: {
+  node: CommentNode;
+  depth?: number;
+  onDeleteClick: (id: string) => void;
+  onReplyAdded: (reply: Comment) => void;
+  onCommentUpdated: (
+    id: string,
+    content: string,
+    mediaPatch?: CommentMediaPatch,
+  ) => void;
+  onConfirmCancel: (action: () => void) => void;
+}) {
+  const isReply = depth > 0;
+  const indentClass =
+    depth === 0
+      ? ""
+      : depth <= 3
+        ? "ml-4 md:ml-9 pl-3 md:pl-4 border-l border-rose-500/25"
+        : "ml-3 md:ml-5 pl-3 border-l border-white/15";
+
+  return (
+    <div className={`flex flex-col gap-3 ${indentClass}`}>
+      <div className={isReply ? "rounded-xl bg-white/[0.015]" : ""}>
+        <CommentItem
+          comment={node}
+          isReply={isReply}
+          onDelete={() => onDeleteClick(node.id)}
+          onReplyAdded={onReplyAdded}
+          onCommentUpdated={onCommentUpdated}
+          onConfirmCancel={onConfirmCancel}
+        />
+      </div>
+
+      {node.replies.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {node.replies.map((reply) => (
+            <CommentThread
+              key={reply.id}
+              node={reply}
+              depth={depth + 1}
+              onDeleteClick={onDeleteClick}
+              onReplyAdded={onReplyAdded}
+              onCommentUpdated={onCommentUpdated}
+              onConfirmCancel={onConfirmCancel}
+            />
+          ))}
         </div>
       )}
     </div>

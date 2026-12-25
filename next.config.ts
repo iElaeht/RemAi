@@ -8,8 +8,9 @@ const nextConfig: NextConfig = {
     "192.168.18.*",
   ],
   experimental: {
+    proxyClientMaxBodySize: "25mb",
     serverActions: {
-      bodySizeLimit: "10mb",
+      bodySizeLimit: "25mb",
     },
   },
   images: {

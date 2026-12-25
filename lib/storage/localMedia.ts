@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -20,8 +21,8 @@ const SLOT_BASENAME: Record<MediaCategory, string> = {
 
 const MAX_BYTES_BY_CATEGORY: Record<MediaCategory, number> = {
   avatar: 5 * 1024 * 1024,
-  banner: 10 * 1024 * 1024,
-  comments: 5 * 1024 * 1024,
+  banner: 25 * 1024 * 1024,
+  comments: 10 * 1024 * 1024,
 };
 
 const SAFE_SEGMENT_CHARS = /[^a-zA-Z0-9._-]/g;
@@ -58,6 +59,41 @@ function resolveInsideDir(baseDir: string, fileName: string): string {
     throw new Error("Ruta fuera del directorio permitido");
   }
   return resolvedTarget;
+}
+
+function hasValidMagicBytes(mime: string, buffer: Buffer): boolean {
+  if (buffer.length < 12) return false;
+
+  switch (mime) {
+    case "image/jpeg":
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case "image/png":
+      return (
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case "image/gif": {
+      const header = buffer.subarray(0, 6).toString("ascii");
+      return header === "GIF87a" || header === "GIF89a";
+    }
+    case "image/webp":
+      return (
+        buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+        buffer.subarray(8, 12).toString("ascii") === "WEBP"
+      );
+    default:
+      return false;
+  }
+}
+
+function generateHash15(): string {
+  return crypto.randomBytes(8).toString("hex").slice(0, 15);
 }
 
 async function clearSlotFiles(dir: string, slotName: string): Promise<void> {
@@ -105,7 +141,12 @@ export async function saveMediaFile(
     name: string;
     buffer: Buffer | Uint8Array;
   },
-): Promise<{ relativePath: string; absolutePath: string; urlPath: string }> {
+): Promise<{
+  relativePath: string;
+  absolutePath: string;
+  urlPath: string;
+  fileName: string;
+}> {
   const safeUser = sanitizeSegment(userId);
   const buffer = Buffer.from(file.buffer);
   const effectiveSize = file.size > 0 ? file.size : buffer.length;
@@ -115,22 +156,32 @@ export async function saveMediaFile(
     category,
   );
 
+  const normalizedMime = (file.mimeType || "").toLowerCase().trim();
+  if (!hasValidMagicBytes(normalizedMime, buffer)) {
+    throw new Error("El contenido del archivo no coincide con su tipo MIME");
+  }
+
   const dir = categoryDir(safeUser, category);
   ensureDir(dir);
 
-  const normalizedMime = (file.mimeType || "").toLowerCase().trim();
   const ext = ALLOWED_MIMES.get(normalizedMime) ?? ".png";
-  const slotName = SLOT_BASENAME[category];
-  const fileName = `${slotName}${ext}`;
+  const isComment = category === "comments";
+  const fileName = isComment
+    ? `${generateHash15()}${ext}`
+    : `${SLOT_BASENAME[category]}${ext}`;
+
   const absolutePath = resolveInsideDir(dir, fileName);
 
-  await clearSlotFiles(dir, slotName);
+  if (!isComment) {
+    await clearSlotFiles(dir, SLOT_BASENAME[category]);
+  }
+
   await fs.promises.writeFile(absolutePath, buffer);
 
   const relativePath = `users/${safeUser}/${category}/${fileName}`;
   const urlPath = `/api/media/${relativePath}`;
 
-  return { relativePath, absolutePath, urlPath };
+  return { relativePath, absolutePath, urlPath, fileName };
 }
 
 export async function deleteMediaFile(absolutePath: string): Promise<void> {

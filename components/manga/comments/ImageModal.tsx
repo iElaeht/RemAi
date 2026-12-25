@@ -1,91 +1,183 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
-import { X, Download } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Download, Loader2 } from 'lucide-react';
 
 interface ImageModalProps {
   isOpen: boolean;
   onClose: () => void;
   imageUrl: string;
+  attachmentName?: string | null;
+  attachmentMime?: string | null;
 }
 
-export default function ImageModal({ isOpen, onClose, imageUrl }: ImageModalProps) {
-  const [hasError, setHasError] = useState(false);
+function buildDownloadUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl, 'http://localhost');
+    if (parsed.pathname.startsWith('/api/media/')) {
+      parsed.searchParams.set('download', '1');
+      return rawUrl.startsWith('http')
+        ? parsed.toString()
+        : `${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // Fallback al URL original si no es parseable
+  }
+  return rawUrl;
+}
 
-  if (!isOpen) return null;
+function sanitizeClientFilename(
+  name?: string | null,
+  mime?: string | null,
+  url?: string,
+): string {
+  const cleaned = (name || '').replace(/[\r\n/\\]/g, '').trim();
+  if (cleaned) return cleaned;
+
+  const isGif = mime === 'image/gif' || Boolean(url && /\.gif(\?|#|$)/i.test(url));
+  const ext = isGif ? 'gif' : 'webp';
+  const timestamp = Date.now().toString().slice(-8);
+  return `AI_MangasImage_${timestamp}.${ext}`;
+}
+
+export default function ImageModal({
+  isOpen,
+  onClose,
+  imageUrl,
+  attachmentName,
+  attachmentMime,
+}: ImageModalProps) {
+  const [errorSrc, setErrorSrc] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const active = Boolean(isOpen && imageUrl);
+
+  useEffect(() => {
+    if (!active) return;
+
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth =
+      window.innerWidth - document.documentElement.clientWidth;
+
+    document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [active, onClose]);
+
+  if (!active || typeof document === 'undefined') return null;
+
+  const hasError = errorSrc === imageUrl;
 
   const handleDownload = async () => {
-    try {
-      const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
+    if (isDownloading) return;
+    setIsDownloading(true);
 
-      const timestamp = Date.now().toString().slice(-8);
-      const fileName = `AI_MangasImage_${timestamp}.jpg`;
+    try {
+      const downloadUrl = buildDownloadUrl(imageUrl);
+      const response = await fetch(downloadUrl, { credentials: 'include' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const fileName = sanitizeClientFilename(
+        attachmentName,
+        attachmentMime,
+        imageUrl,
+      );
 
       const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName; // Usamos nuestro nombre dinámico
+      a.href = objectUrl;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      window.URL.revokeObjectURL(url);
+      window.URL.revokeObjectURL(objectUrl);
     } catch (error) {
-      console.error("Error al descargar:", error);
+      console.error('Error al descargar:', error);
+    } finally {
+      setIsDownloading(false);
     }
   };
 
-  return (
-    // Agregamos el onClick al contenedor padre para cerrar el modal
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md transition-opacity"
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md transition-opacity motion-reduce:transition-none"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Vista previa de imagen"
     >
-      {/* Detenemos la propagación del clic en el contenedor interno para que no se cierre al clickear la imagen */}
-      <div 
-        className="relative max-w-4xl w-full flex flex-col items-center"
+      <div
+        className="relative max-w-5xl w-full max-h-[90vh] flex flex-col items-center gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        
-        {/* Barra de Controles Superior */}
-        <div className="absolute -top-16 right-0 flex gap-4 z-10">
-          <button 
-            onClick={handleDownload}
-            className="p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/10 cursor-pointer"
+        {/* ACCIONES MINIMALISTAS SIN FONDO: DESCARGAR + X */}
+        <div className="w-full flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => void handleDownload()}
+            disabled={isDownloading}
+            className="p-2 text-white/80 hover:text-rose-400 disabled:opacity-40 transition-colors motion-reduce:transition-none cursor-pointer"
             title="Descargar"
+            aria-label="Descargar imagen"
           >
-            <Download size={20} />
+            {isDownloading ? (
+              <Loader2 size={22} strokeWidth={1.75} className="animate-spin" />
+            ) : (
+              <Download size={22} strokeWidth={1.75} />
+            )}
           </button>
-          <button 
+
+          <button
+            type="button"
             onClick={onClose}
-            className="p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/10 cursor-pointer"
+            className="p-2 text-white/80 hover:text-rose-400 transition-colors motion-reduce:transition-none cursor-pointer"
             title="Cerrar"
+            aria-label="Cerrar modal"
           >
-            <X size={20} />
+            <X size={24} strokeWidth={1.75} />
           </button>
         </div>
-        
-        {/* Contenedor de Imagen con Next/Image */}
-        <div className="relative max-h-[85vh] w-full flex items-center justify-center">
-          {!hasError && imageUrl ? (
-            <div className="relative w-full h-[80vh] flex items-center justify-center">
-              <Image 
-                src={imageUrl} 
-                alt="Vista previa" 
-                fill
-                unoptimized
-                className="object-contain rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10"
-                onError={() => setHasError(true)}
-              />
-            </div>
+
+        {/* CONTENEDOR DE IMAGEN / PANEL */}
+        <div className="relative w-full max-h-[82vh] overflow-auto flex items-center justify-center rounded-2xl">
+          {!hasError ? (
+            <img
+              key={imageUrl}
+              src={imageUrl}
+              alt={attachmentName || 'Vista previa'}
+              loading="eager"
+              decoding="async"
+              className="max-w-full max-h-[80vh] w-auto h-auto object-contain rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.55)] border border-white/10"
+              onError={() => setErrorSrc(imageUrl)}
+            />
           ) : (
-            <div className="flex items-center justify-center h-48 text-sm text-neutral-400 bg-neutral-900 rounded-2xl border border-white/10 p-6">
+            <div className="flex items-center justify-center h-48 text-sm text-neutral-400 bg-[#0b1120] rounded-2xl border border-white/10 px-8">
               No se pudo cargar la imagen
             </div>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

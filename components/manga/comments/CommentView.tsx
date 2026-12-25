@@ -1,11 +1,9 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useAuth } from "@/context/AuthContext";
-import Image from "next/image";
-import { Edit2, Trash2 } from "lucide-react";
-import { Comment } from "@/types/comment";
-import DOMPurify from "dompurify";
+import { useState, useMemo } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { Edit2, Trash2, CornerDownRight } from 'lucide-react';
+import { Comment } from '@/types/comment';
 
 interface CommentViewProps {
   comment: Comment;
@@ -14,6 +12,59 @@ interface CommentViewProps {
   onReply: () => void;
   onDelete: () => void;
   onOpenImage: () => void;
+}
+
+function getInitial(name?: string | null): string {
+  const trimmed = (name || 'U').trim();
+  return trimmed.charAt(0).toUpperCase() || 'U';
+}
+
+function isSafeMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function decodeBasicEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function parseCommentBody(rawContent: string): {
+  mention: string | null;
+  text: string;
+} {
+  const source = rawContent || '';
+  const mentionMatch = source.match(/^<b>@([^<]{1,50})<\/b>\s*([\s\S]*)$/i);
+
+  if (mentionMatch) {
+    const mention = `@${decodeBasicEntities(mentionMatch[1]).trim()}`;
+    const rest = decodeBasicEntities(
+      mentionMatch[2].replace(/<br\s*\/?>/gi, '\n'),
+    ).trim();
+    return { mention, text: rest };
+  }
+
+  const normalized = decodeBasicEntities(
+    source.replace(/<br\s*\/?>/gi, '\n'),
+  ).trim();
+
+  return { mention: null, text: normalized };
 }
 
 export default function CommentView({
@@ -25,105 +76,161 @@ export default function CommentView({
   onOpenImage,
 }: CommentViewProps) {
   const { user } = useAuth();
-  const isOwner = user?.id === comment.userId;
+  const isOwner = Boolean(user?.id && comment.userId && user.id === comment.userId);
 
-  const [avatarError, setAvatarError] = useState(false);
-  const [imageError, setImageError] = useState(false);
+  const safeImageUrl = isSafeMediaUrl(comment.imageUrl);
+  const safeAvatarUrl = isSafeMediaUrl(
+    isOwner && user?.avatarUrl ? user.avatarUrl : comment.avatarUrl,
+  );
 
-  const sanitizedContent =
-    typeof window !== "undefined"
-      ? DOMPurify.sanitize(comment.content)
-      : comment.content;
+  const [avatarErrorSrc, setAvatarErrorSrc] = useState<string | null>(null);
+  const [imageErrorSrc, setImageErrorSrc] = useState<string | null>(null);
+
+  const activeAvatarUrl =
+    safeAvatarUrl && safeAvatarUrl !== avatarErrorSrc ? safeAvatarUrl : null;
+  const activeImageUrl =
+    safeImageUrl && safeImageUrl !== imageErrorSrc ? safeImageUrl : null;
+
+  const { mention, text } = useMemo(
+    () => parseCommentBody(comment.content || ''),
+    [comment.content],
+  );
+
+  const isEdited = useMemo(() => {
+    if (!comment.updatedAt || !comment.createdAt) return false;
+    const updated = new Date(comment.updatedAt).getTime();
+    const created = new Date(comment.createdAt).getTime();
+    return (
+      Number.isFinite(updated) &&
+      Number.isFinite(created) &&
+      updated - created > 1500
+    );
+  }, [comment.updatedAt, comment.createdAt]);
+
+  const isGif =
+    comment.attachmentMime === 'image/gif' ||
+    Boolean(safeImageUrl && /\.gif(\?|#|$)/i.test(safeImageUrl));
 
   return (
-    <div className="w-full bg-[#1e293b]/40 border border-white/[0.05] rounded-2xl p-5 transition-all hover:bg-[#1e293b]/60 flex flex-col gap-3 shadow-sm">
-      {/* CABECERA */}
-      <div className="flex justify-between items-start gap-4">
-        <div className="flex items-center gap-3">
-          <div className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-white/10 flex-shrink-0">
-            <img
-              src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.username || "user"}`}
-              alt="Avatar"
-              className="w-full h-full object-cover"
-              onError={() => setAvatarError(true)}
-            />
-            {avatarError && (
-              <div className="flex items-center justify-center h-full text-[9px] text-neutral-400 bg-neutral-800">
-                U
+    <article className="group w-full rounded-2xl px-2 py-1.5 hover:bg-white/[0.02] transition-colors motion-reduce:transition-none flex flex-col gap-2">
+      {/* CABECERA: AVATAR + USERNAME | EDITAR / ELIMINAR */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="relative w-10 h-10 rounded-full overflow-hidden ring-1 ring-white/15 flex-shrink-0">
+            {activeAvatarUrl ? (
+              <img
+                src={activeAvatarUrl}
+                alt={comment.username || 'Avatar'}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+                onError={() => setAvatarErrorSrc(safeAvatarUrl)}
+              />
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm font-semibold text-rose-200 bg-rose-950/60 tabular-nums">
+                {getInitial(comment.username)}
               </div>
             )}
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold text-white">{comment.username}</span>
-            <span className="text-xs text-neutral-500">{formattedDate}</span>
-          </div>
+
+          <span className="text-sm font-semibold text-white truncate">
+            {comment.username || 'Usuario'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isOwner && (
-            <>
-              <button
-                onClick={onEdit}
-                className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
-              >
-                <Edit2 size={16} />
-              </button>
-              <button
-                onClick={onDelete}
-                className="p-1.5 text-neutral-400 hover:text-red-400 transition-colors"
-              >
-                <Trash2 size={16} />
-              </button>
-            </>
-          )}
-          <button
-            onClick={onReply}
-            className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 15 21 6 15 12"></polyline><path d="M7 10l5 5 5-5"></path><line x1="7" x2="21" y1="6" y2="18"></line></svg>
-          </button>
-          <button
-            onClick={onOpenImage}
-            className="p-1.5 text-neutral-400 hover:text-blue-400 transition-colors"
-            disabled={!comment.imageUrl}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-          </button>
-        </div>
-      </div>
-
-      {/* CUERPO */}
-      <div className="flex flex-col ml-0 sm:ml-12 gap-3">
-        <div className="prose prose-sm text-neutral-200 max-w-none">
-          {sanitizedContent}
-        </div>
-
-        {comment.imageUrl && (
-          <div className="mt-2">
-            <Image
-              src={comment.imageUrl}
-              alt="Imagen adjunta"
-              className="w-full h-48 object-cover rounded-lg cursor-pointer"
-              onClick={onOpenImage}
-              onError={() => setImageError(true)}
-            />
-            {imageError && (
-              <div className="text-xs text-neutral-500 mt-1">No se pudo cargar la imagen</div>
-            )}
+        {isOwner && (
+          <div className="flex items-center gap-1 flex-shrink-0 opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity motion-reduce:transition-none">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="p-2 text-neutral-400 hover:text-rose-400 hover:bg-white/5 rounded-lg transition-colors motion-reduce:transition-none cursor-pointer"
+              aria-label="Editar comentario"
+              title="Editar"
+            >
+              <Edit2 size={15} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="p-2 text-neutral-400 hover:text-rose-400 hover:bg-white/5 rounded-lg transition-colors motion-reduce:transition-none cursor-pointer"
+              aria-label="Eliminar comentario"
+              title="Eliminar"
+            >
+              <Trash2 size={15} strokeWidth={1.75} />
+            </button>
           </div>
         )}
       </div>
 
-      {/* FOOTER */}
-      <div className="flex items-center gap-3 mt-2 ml-0 sm:ml-12">
-        <button
-          onClick={onReply}
-          className="flex items-center gap-1 text-xs text-neutral-500 hover:text-blue-400 transition-colors"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 15 21 6 15 12"></polyline><path d="M7 10l5 5 5-5"></path><line x1="7" x2="21" y1="6" y2="18"></line></svg>
-          Responder
-        </button>
+      {/* CUERPO + FOOTER ALINEADOS CON EL USERNAME */}
+      <div className="flex flex-col pl-[52px] gap-2.5">
+        {(mention || text) && (
+          <p className="text-sm text-neutral-200 whitespace-pre-line break-words leading-relaxed">
+            {mention && (
+              <span className="font-semibold text-rose-300 mr-1.5">
+                {mention}
+              </span>
+            )}
+            {text}
+          </p>
+        )}
+
+        {safeImageUrl && (
+          <div className="relative max-w-md">
+            {activeImageUrl ? (
+              <button
+                type="button"
+                onClick={onOpenImage}
+                className="relative block text-left rounded-xl overflow-hidden border border-white/10 hover:border-rose-500/40 bg-[#070b16] transition-colors motion-reduce:transition-none cursor-pointer"
+                aria-label="Abrir imagen en grande"
+              >
+                <img
+                  src={activeImageUrl}
+                  alt={comment.attachmentName || 'Imagen adjunta'}
+                  loading="lazy"
+                  decoding="async"
+                  className="max-h-80 w-auto object-contain block"
+                  onError={() => setImageErrorSrc(safeImageUrl)}
+                />
+                {isGif && (
+                <span className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide rounded-md bg-black/75 text-neutral-200 border border-white/10 opacity-0 group-hover:opacity-100 transition-opacity motion-reduce:transition-none">
+                  GIF
+                </span>
+              )}
+              </button>
+            ) : (
+              <div className="text-xs text-neutral-500 py-1">
+                No se pudo cargar la imagen
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* FOOTER: RESPONDER + FECHA */}
+        <div className="flex items-center gap-3 pt-0.5 text-xs text-neutral-400">
+          <button
+            type="button"
+            onClick={onReply}
+            className="inline-flex items-center gap-1.5 font-medium text-neutral-400 hover:text-rose-400 transition-colors motion-reduce:transition-none cursor-pointer"
+          >
+            <CornerDownRight size={13} strokeWidth={1.75} />
+            Responder
+          </button>
+
+          <span className="text-white/15 select-none">·</span>
+
+          <span className="tabular-nums">{formattedDate}</span>
+
+          {isEdited && (
+            <>
+              <span className="text-white/15 select-none">·</span>
+              <span className="text-[11px] text-neutral-500 italic">
+                editado
+              </span>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
