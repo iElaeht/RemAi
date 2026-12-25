@@ -162,6 +162,7 @@ export default function ProfileSection({
 }: ProfileSectionProps) {
   const router = useRouter();
   const { setHasUnsavedChanges, registerHandlers } = useUnsavedChanges();
+  const { updateUser } = useAuth();
 
   const [snapshot, setSnapshot] = React.useState(() => ({
     bio: userData.bio ?? "",
@@ -666,6 +667,13 @@ export default function ProfileSection({
         },
         "Perfil guardado correctamente",
       );
+
+      updateUser({
+        avatarUrl: nextSnap.avatarUrl,
+        bannerUrl: nextSnap.bannerUrl,
+        bio: nextSnap.bio,
+        bannerColor: nextSnap.bannerColor,
+      });
 
       router.refresh();
       return true;

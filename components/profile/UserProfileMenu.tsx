@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { User, LogOut, Settings } from "lucide-react";
 
@@ -168,6 +168,21 @@ export default function UserProfileMenu({
   const avatarSrc = isSafeMediaUrl(user.avatarUrl);
   const bannerSrc = isSafeMediaUrl(user.bannerUrl);
 
+  const [mediaVersion, setMediaVersion] = useState(0);
+
+  // Incrementar versión cuando cambia avatar/banner para forzar cache-busting
+  // (uploadMediaAction sobrescribe la misma ruta, la URL no cambia)
+  useEffect(() => {
+    setMediaVersion((prev) => prev + 1);
+  }, [user.avatarUrl, user.bannerUrl]);
+
+  const avatarSrcWithCacheBust = avatarSrc
+    ? `${avatarSrc}?v=${mediaVersion}`
+    : null;
+  const bannerSrcWithCacheBust = bannerSrc
+    ? `${bannerSrc}?v=${mediaVersion}`
+    : null;
+
   const avatarBroken = Boolean(avatarSrc && brokenAvatarSrc === avatarSrc);
   const bannerBroken = Boolean(bannerSrc && brokenBannerSrc === bannerSrc);
 
@@ -279,7 +294,7 @@ export default function UserProfileMenu({
         {showBanner && bannerSrc && (
           <FreezeGif
             key={bannerSrc}
-            src={bannerSrc}
+            src={bannerSrcWithCacheBust ?? bannerSrc}
             alt={`Banner de ${displayName}`}
             active={isOpen && isCardHovered}
             onError={handleBannerError}
@@ -297,7 +312,7 @@ export default function UserProfileMenu({
               {showAvatar && avatarSrc ? (
                 <FreezeGif
                   key={avatarSrc}
-                  src={avatarSrc}
+                  src={avatarSrcWithCacheBust ?? avatarSrc}
                   alt={displayName}
                   active={isOpen && isCardHovered}
                   onError={handleAvatarError}

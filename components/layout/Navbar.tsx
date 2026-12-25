@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -198,6 +198,21 @@ export default function Navbar() {
   const customBannerUrl = isSafeMediaUrl(typedUser?.bannerUrl);
   const showAvatarImage =
     Boolean(customAvatarUrl) && brokenAvatarSrc !== customAvatarUrl;
+
+  const [mediaVersion, setMediaVersion] = useState(0);
+
+  // Incrementar versión cuando cambia avatar/banner para forzar cache-busting
+  // (uploadMediaAction sobrescribe la misma ruta, la URL no cambia)
+  useEffect(() => {
+    setMediaVersion((prev) => prev + 1);
+  }, [typedUser?.avatarUrl, typedUser?.bannerUrl]);
+
+  const avatarSrcWithCacheBust = customAvatarUrl
+    ? `${customAvatarUrl}?v=${mediaVersion}`
+    : null;
+  const bannerSrcWithCacheBust = customBannerUrl
+    ? `${customBannerUrl}?v=${mediaVersion}`
+    : null;
 
   const handleNavbarAvatarError = useCallback(() => {
     if (customAvatarUrl) {
@@ -429,7 +444,7 @@ export default function Navbar() {
       return (
         <NavbarFreezeGif
           key={customAvatarUrl}
-          src={customAvatarUrl}
+          src={avatarSrcWithCacheBust ?? customAvatarUrl}
           alt={typedUser?.username || "Avatar"}
           active={isAvatarHovered || isProfileMenuOpen}
           onError={handleNavbarAvatarError}
