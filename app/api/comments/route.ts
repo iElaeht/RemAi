@@ -98,6 +98,11 @@ async function collectDescendantCommentIds(rootId: string): Promise<string[]> {
   return ids;
 }
 
+/**
+ * Elimina un comentario y, en cascada, todo su hilo de respuestas
+ * (incluidas respuestas de otros usuarios) junto con sus archivos adjuntos
+ * en storage. Solo el autor del comentario padre puede ejecutar esta acción.
+ */
 export async function DELETE(req: Request) {
   try {
     const session = await getSession();

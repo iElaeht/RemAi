@@ -8,6 +8,39 @@ import { deleteMediaFile, uploadsRoot } from "@/lib/storage/localMedia";
 
 const MAX_CONTENT_LENGTH = 4000;
 
+// Etiquetas HTML permitidas para comentarios (solo formato básico y menciones).
+// Todo lo demás se escapa o elimina para prevenir XSS.
+const ALLOWED_TAGS = ["b", "i", "br"];
+const ALLOWED_ATTRIBUTES: Record<string, string[]> = {};
+
+/**
+ * Sanitiza el contenido HTML de un comentario, permitiendo solo etiquetas
+ * seguras (b, i, br) y eliminando script, iframe, onerror, javascript:, etc.
+ * Se aplica tanto al persistir como al renderizar.
+ */
+function sanitizeCommentContent(html: string): string {
+  if (!html) return "";
+
+  // Escapar todo primero
+  let safe = html
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+
+  // Permitir <b> y </b>
+  safe = safe.replace(/&lt;b&gt;/gi, "<b>").replace(/&lt;\/b&gt;/gi, "</b>");
+  // Permitir <i> y </i>
+  safe = safe.replace(/&lt;i&gt;/gi, "<i>").replace(/&lt;\/i&gt;/gi, "</i>");
+  // Permitir <br> y <br />
+  safe = safe
+    .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+    .replace(/&lt;br\s*\/&gt;/gi, "<br>");
+
+  return safe;
+}
+
 interface CommentPayload {
   mangaId: string;
   content: string;
@@ -75,7 +108,9 @@ export async function addCommentAction(payload: CommentPayload) {
       return { success: false, error: "Manga inválido" };
     }
 
-    const trimmedContent = (payload.content ?? "").trim();
+    const trimmedContent = sanitizeCommentContent(
+      (payload.content ?? "").trim(),
+    );
     if (trimmedContent.length > MAX_CONTENT_LENGTH) {
       return {
         success: false,
@@ -175,7 +210,9 @@ export async function updateCommentAction(payload: UpdatePayload) {
       return { success: false, error: "Manga inválido" };
     }
 
-    const trimmedContent = (payload.content ?? "").trim();
+    const trimmedContent = sanitizeCommentContent(
+      (payload.content ?? "").trim(),
+    );
     if (trimmedContent.length > MAX_CONTENT_LENGTH) {
       return {
         success: false,
@@ -292,6 +329,11 @@ export async function updateCommentAction(payload: UpdatePayload) {
   }
 }
 
+/**
+ * Elimina un comentario y, en cascada, todo su hilo de respuestas
+ * (incluidas respuestas de otros usuarios) junto con sus archivos adjuntos
+ * en storage. Solo el autor del comentario padre puede ejecutar esta acción.
+ */
 export async function deleteCommentAction(commentId: string, mangaId: string) {
   try {
     const session = await getSession();

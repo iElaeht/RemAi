@@ -66,6 +66,7 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
   const [newComments, setNewComments] = useState<Comment[]>([]);
   const deletingIdRef = useRef<string | null>(null);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!confirmAction && !showAuthModal) return;
@@ -94,12 +95,18 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
       const v = Number.isNaN(ms) ? "" : new Date(ms).toISOString();
       if (v && (!after || v > after)) after = v;
     }
+    const abort = new AbortController();
+
+    // Cancelar cualquier petición de polling previa en vuelo
+    abortRef.current?.abort();
+    abortRef.current = abort;
+
     try {
       const res = await fetch(
         `/api/comments?mangaId=${encodeURIComponent(mangaId)}&${
           after ? `after=${encodeURIComponent(after)}` : ""
         }`,
-        { credentials: "include" },
+        { credentials: "include", signal: abort.signal },
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -139,8 +146,11 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
           }),
         );
       }
-    } catch {
+    } catch (err) {
       // Silencioso: no interrumpir al usuario si falla el polling
+      if (err instanceof DOMException && err.name === "AbortError") return;
+    } finally {
+      if (abortRef.current === abort) abortRef.current = null;
     }
   }, [comments, mangaId]);
 
@@ -169,6 +179,8 @@ export default function Comments({ initialComments, mangaId }: CommentsProps) {
         clearInterval(pollingRef.current);
         pollingRef.current = null;
       }
+      abortRef.current?.abort();
+      abortRef.current = null;
     };
   }, [isAuthenticated, fetchNewComments]);
 

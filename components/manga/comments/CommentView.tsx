@@ -21,6 +21,27 @@ function getInitial(name?: string | null): string {
   return trimmed.charAt(0).toUpperCase() || 'U';
 }
 
+/**
+ * Sanitiza el contenido HTML al renderizar (defensa en profundidad).
+ * Permite solo <b>, <i>, <br> y escapa el resto.
+ */
+function sanitizeForRender(html: string): string {
+  if (!html) return "";
+
+  let safe = html
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+
+  safe = safe.replace(/&lt;b&gt;/gi, "<b>").replace(/&lt;\/b&gt;/gi, "</b>");
+  safe = safe.replace(/&lt;i&gt;/gi, "<i>").replace(/&lt;\/i&gt;/gi, "</i>");
+  safe = safe.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+
+  return safe;
+}
+
 function isSafeMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();
@@ -94,7 +115,13 @@ export default function CommentView({
     safeImageUrl && safeImageUrl !== imageErrorSrc ? safeImageUrl : null;
 
   const { mention, text } = useMemo(
-    () => parseCommentBody(comment.content || ''),
+    () => {
+      const parsed = parseCommentBody(comment.content || '');
+      return {
+        mention: sanitizeForRender(parsed.mention || ''),
+        text: sanitizeForRender(parsed.text || ''),
+      };
+    },
     [comment.content],
   );
 

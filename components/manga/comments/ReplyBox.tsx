@@ -322,6 +322,9 @@ export default function ReplyBox({
         );
         resetReplyComposer();
         onSuccess(normalized);
+      } else if (res.error?.includes("ya no existe o fue eliminado")) {
+        onCommentDeleted?.();
+        onCancel();
       } else {
         triggerError(res.error || 'Error al publicar.');
       }

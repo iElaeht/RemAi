@@ -57,6 +57,7 @@ export default function EditBox({
   onCancel,
   onSuccess,
   onConfirmCancel,
+  onCommentDeleted,
 }: EditBoxProps) {
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -219,6 +220,9 @@ export default function EditBox({
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         const hasMediaPatch = Object.keys(mediaPayload).length > 0;
         onSuccess(fullContent, hasMediaPatch ? mediaPayload : undefined);
+      } else if (result.error?.includes("ya no existe o fue eliminado")) {
+        onCommentDeleted?.();
+        handleCancel();
       } else {
         triggerError(result.error || "Error al actualizar");
       }

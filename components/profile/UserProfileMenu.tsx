@@ -57,6 +57,7 @@ interface FreezeGifProps {
 export function FreezeGif({ src, alt, active, className, onError }: FreezeGifProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [readySrc, setReadySrc] = useState<string | null>(null);
+  const [canvasFailed, setCanvasFailed] = useState(false);
   const animated = isGifUrl(src);
   const frameReady = animated && readySrc === src;
 
@@ -94,12 +95,14 @@ export function FreezeGif({ src, alt, active, className, onError }: FreezeGifPro
         setReadySrc(src);
       } catch {
         setReadySrc(null);
+        setCanvasFailed(true);
       }
     };
 
     img.onerror = () => {
       if (!cancelled) {
         setReadySrc(null);
+        setCanvasFailed(true);
         onError?.();
       }
     };
@@ -126,23 +129,27 @@ export function FreezeGif({ src, alt, active, className, onError }: FreezeGifPro
 
   const showAnimated = active || !frameReady;
 
+  const renderFallback = canvasFailed && animated;
+
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className={`h-full w-full object-cover transition-none ${
-          showAnimated ? "invisible" : "visible"
-        }`}
-      />
+      {!renderFallback && (
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className={`h-full w-full object-cover transition-none ${
+            showAnimated ? "invisible" : "visible"
+          }`}
+        />
+      )}
       <img
-        src={src}
+        src={renderFallback ? src : readySrc ?? src}
         alt={alt}
         loading="eager"
         decoding="sync"
         onError={onError}
         className={`absolute inset-0 h-full w-full object-cover transition-none ${
-          showAnimated ? "visible" : "invisible"
+          renderFallback || showAnimated ? "visible" : "invisible"
         }`}
       />
     </div>
