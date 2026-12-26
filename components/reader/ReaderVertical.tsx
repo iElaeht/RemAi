@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, useEffect, useRef } from "react";
 import { useZoom } from "@/hooks/useZoom";
 import Image from "next/image";
@@ -10,6 +11,7 @@ interface ReaderVerticalProps {
   hash: string;
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
+  scrollContainer?: "window" | "self";
 }
 
 export default function ReaderVertical({
@@ -18,6 +20,7 @@ export default function ReaderVertical({
   hash,
   onNextChapter,
   onPrevChapter,
+  scrollContainer = "window",
 }: ReaderVerticalProps) {
   const {
     isZoomed,
@@ -30,15 +33,26 @@ export default function ReaderVertical({
   const [activeZoomIdx, setActiveZoomIdx] = useState<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const clickTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const firstPage = document.getElementById("page-0");
-      if (firstPage)
+      if (firstPage) {
         firstPage.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      setCurrentIndex(0);
     }, 100);
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [hash]);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimerRef.current !== null) {
+        window.clearTimeout(clickTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCloseZoom = () => {
     resetZoom();
@@ -46,50 +60,75 @@ export default function ReaderVertical({
     setIsZoomed(false);
   };
 
-  // Detección de la página actual basada en el scroll vertical del contenedor
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
 
     const handleScroll = () => {
       const pageElements = pages.map((_, idx) =>
         document.getElementById(`page-${idx}`),
       );
-      const containerRect = container.getBoundingClientRect();
-      const scrollPosition = container.scrollTop + containerRect.height / 2;
 
-      pageElements.forEach((el, idx) => {
-        if (el) {
+      if (scrollContainer === "self" && container) {
+        const scrollPosition = container.scrollTop + container.clientHeight / 2;
+        pageElements.forEach((el, idx) => {
+          if (!el) return;
           const top = el.offsetTop;
           const height = el.offsetHeight;
           if (scrollPosition >= top && scrollPosition < top + height) {
             setCurrentIndex(idx);
           }
+        });
+        return;
+      }
+
+      const scrollPosition = window.scrollY + window.innerHeight / 2;
+      pageElements.forEach((el, idx) => {
+        if (!el) return;
+        const top = el.offsetTop;
+        const height = el.offsetHeight;
+        if (scrollPosition >= top && scrollPosition < top + height) {
+          setCurrentIndex(idx);
         }
       });
     };
 
-    container.addEventListener("scroll", handleScroll, { passive: true });
-    return () => container.removeEventListener("scroll", handleScroll);
-  }, [pages]);
+    if (scrollContainer === "self" && container) {
+      container.addEventListener("scroll", handleScroll, { passive: true });
+      return () => container.removeEventListener("scroll", handleScroll);
+    }
 
-  // Manejo de atajos de teclado para el lector vertical
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [pages, scrollContainer]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.closest("nav"))
+      ) {
         return;
       }
+
+      const scrollToPage = (index: number) => {
+        document
+          .getElementById(`page-${index}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
 
       switch (e.key) {
         case "ArrowDown":
         case "s":
         case "S":
+        case "ArrowRight":
+        case "d":
+        case "D":
           e.preventDefault();
           if (isZoomed) return;
           if (currentIndex < pages.length - 1) {
-            document
-              .getElementById(`page-${currentIndex + 1}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollToPage(currentIndex + 1);
           } else {
             onNextChapter?.();
           }
@@ -98,38 +137,13 @@ export default function ReaderVertical({
         case "ArrowUp":
         case "w":
         case "W":
-          e.preventDefault();
-          if (isZoomed) return;
-          if (currentIndex > 0) {
-            document
-              .getElementById(`page-${currentIndex - 1}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "center" });
-          } else {
-            onPrevChapter?.();
-          }
-          break;
-
-        case "ArrowRight":
-        case "d":
-        case "D":
-          e.preventDefault();
-          if (currentIndex < pages.length - 1) {
-            document
-              .getElementById(`page-${currentIndex + 1}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "center" });
-          } else {
-            onNextChapter?.();
-          }
-          break;
-
         case "ArrowLeft":
         case "a":
         case "A":
           e.preventDefault();
+          if (isZoomed) return;
           if (currentIndex > 0) {
-            document
-              .getElementById(`page-${currentIndex - 1}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollToPage(currentIndex - 1);
           } else {
             onPrevChapter?.();
           }
@@ -146,25 +160,16 @@ export default function ReaderVertical({
           }
           break;
 
-        case " ": // Barra espaciadora
+        case " ":
           e.preventDefault();
           if (isZoomed) break;
           if (e.shiftKey) {
-            if (currentIndex > 0) {
-              document
-                .getElementById(`page-${currentIndex - 1}`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
-            } else {
-              onPrevChapter?.();
-            }
+            if (currentIndex > 0) scrollToPage(currentIndex - 1);
+            else onPrevChapter?.();
+          } else if (currentIndex < pages.length - 1) {
+            scrollToPage(currentIndex + 1);
           } else {
-            if (currentIndex < pages.length - 1) {
-              document
-                .getElementById(`page-${currentIndex + 1}`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
-            } else {
-              onNextChapter?.();
-            }
+            onNextChapter?.();
           }
           break;
 
@@ -174,17 +179,30 @@ export default function ReaderVertical({
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [currentIndex, pages, isZoomed, isTouch, onNextChapter, onPrevChapter]);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    currentIndex,
+    pages,
+    isZoomed,
+    isTouch,
+    onNextChapter,
+    onPrevChapter,
+    resetZoom,
+    setIsZoomed,
+  ]);
+
+  const rootClass =
+    scrollContainer === "self"
+      ? `relative flex h-full w-full select-none flex-col overflow-y-auto bg-[#0a0f1a] custom-scrollbar ${
+          isZoomed ? "overflow-hidden" : ""
+        }`
+      : `relative flex min-h-screen w-full select-none flex-col bg-[#0a0f1a] ${
+          isZoomed ? "overflow-hidden" : ""
+        }`;
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative w-full h-full bg-[#0a0f1a] flex flex-col select-none overflow-y-auto custom-scrollbar ${isZoomed ? "overflow-hidden" : ""}`}
-    >
-      <div className="w-full flex flex-col items-center">
+    <div ref={containerRef} className={rootClass}>
+      <div className="flex w-full flex-col items-center">
         {pages?.map((page: string, idx: number) => {
           const isThisPageZoomed = isZoomed && activeZoomIdx === idx;
           const isDimmed = isZoomed && !isThisPageZoomed;
@@ -192,13 +210,13 @@ export default function ReaderVertical({
 
           return (
             <div
-              key={idx}
+              key={`${hash}-${idx}`}
               id={`page-${idx}`}
-              className={`
-                w-full flex items-center justify-center shrink-0 snap-start overflow-hidden relative transition-all duration-300
-                ${isThisPageZoomed ? "fixed inset-0 z-[100] bg-[#0a0f1a] h-screen cursor-crosshair" : "h-[100dvh] cursor-default"}
-                ${isDimmed ? "opacity-20 pointer-events-none" : "opacity-100"}
-              `}
+              className={`relative flex w-full shrink-0 snap-start items-center justify-center overflow-hidden transition-all duration-300 ${
+                isThisPageZoomed
+                  ? "fixed inset-0 z-[100] h-screen cursor-crosshair bg-[#0a0f1a]"
+                  : "h-[100dvh] cursor-default"
+              } ${isDimmed ? "pointer-events-none opacity-20" : "opacity-100"}`}
               style={{ touchAction: "auto" }}
               onMouseMove={(e) =>
                 !isTouch &&
@@ -221,32 +239,35 @@ export default function ReaderVertical({
 
                 const target = e.currentTarget;
                 const clientX = e.clientX;
-
                 target.scrollIntoView({ behavior: "smooth", block: "center" });
 
-                setTimeout(() => {
+                if (clickTimerRef.current !== null) {
+                  window.clearTimeout(clickTimerRef.current);
+                }
+
+                clickTimerRef.current = window.setTimeout(() => {
                   const rect = target.getBoundingClientRect();
                   const zone = rect.width / 3;
                   const relativeX = clientX - rect.left;
 
                   if (relativeX <= zone) {
-                    idx === 0
-                      ? onPrevChapter?.()
-                      : document
-                          .getElementById(`page-${idx - 1}`)
-                          ?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center",
-                          });
+                    if (idx === 0) onPrevChapter?.();
+                    else
+                      document
+                        .getElementById(`page-${idx - 1}`)
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "center",
+                        });
                   } else if (relativeX >= zone * 2) {
-                    idx === pages.length - 1
-                      ? onNextChapter?.()
-                      : document
-                          .getElementById(`page-${idx + 1}`)
-                          ?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center",
-                          });
+                    if (idx === pages.length - 1) onNextChapter?.();
+                    else
+                      document
+                        .getElementById(`page-${idx + 1}`)
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "center",
+                        });
                   } else if (!isTouch) {
                     setActiveZoomIdx(idx);
                     setIsZoomed(true);
@@ -255,7 +276,9 @@ export default function ReaderVertical({
               }}
             >
               <div
-                className={`relative w-full flex items-center justify-center ${isThisPageZoomed ? "h-full" : "h-[95dvh]"}`}
+                className={`relative flex w-full items-center justify-center ${
+                  isThisPageZoomed ? "h-full" : "h-[95dvh]"
+                }`}
               >
                 <Image
                   src={pageImageUrl}
@@ -263,8 +286,8 @@ export default function ReaderVertical({
                   fill
                   unoptimized
                   loading="lazy"
-                  draggable="false"
-                  className="object-contain select-none pointer-events-none transition-transform duration-100 ease-linear"
+                  draggable={false}
+                  className="pointer-events-none select-none object-contain transition-transform duration-100 ease-linear"
                   style={{
                     transform: isThisPageZoomed
                       ? `scale(1.8) translate(${50 - offset.x}%, ${50 - offset.y}%)`

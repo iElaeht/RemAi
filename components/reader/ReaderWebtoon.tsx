@@ -10,7 +10,13 @@ interface ReaderWebtoonProps {
   hash: string;
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
+  accentColor?: "red" | "pink";
 }
+
+const NEXT_BUTTON_STYLES = {
+  red: "bg-red-600 hover:bg-red-500 shadow-red-900/30",
+  pink: "bg-pink-600 hover:bg-pink-500 shadow-pink-900/30",
+} as const;
 
 export default function ReaderWebtoon({
   pages,
@@ -18,27 +24,31 @@ export default function ReaderWebtoon({
   hash,
   onNextChapter,
   onPrevChapter,
+  accentColor = "red",
 }: ReaderWebtoonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Scroll al inicio al cambiar de capítulo/hash de forma limpia
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = 0;
     }
   }, [hash]);
 
-  // Manejo de atajos de teclado para el lector Webtoon
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.closest("nav"))
+      ) {
         return;
       }
 
       const container = containerRef.current;
       if (!container) return;
 
-      const scrollAmount = window.innerHeight * 0.75; // Distancia de scroll con espacio o flechas
+      const scrollAmount = window.innerHeight * 0.75;
 
       switch (e.key) {
         case "ArrowDown":
@@ -69,25 +79,21 @@ export default function ReaderWebtoon({
           onPrevChapter?.();
           break;
 
-        case " ": // Barra espaciadora para lectura fluida de webtoon
+        case " ":
           e.preventDefault();
           if (e.shiftKey) {
-            // Si está al inicio y presiona Shift + Space, va al capítulo anterior
             if (container.scrollTop <= 10) {
               onPrevChapter?.();
             } else {
               container.scrollBy({ top: -scrollAmount, behavior: "smooth" });
             }
+          } else if (
+            container.scrollTop + container.clientHeight >=
+            container.scrollHeight - 20
+          ) {
+            onNextChapter?.();
           } else {
-            // Si llega al final del contenedor y presiona Space, avanza al siguiente capítulo
-            if (
-              container.scrollTop + container.clientHeight >=
-              container.scrollHeight - 20
-            ) {
-              onNextChapter?.();
-            } else {
-              container.scrollBy({ top: scrollAmount, behavior: "smooth" });
-            }
+            container.scrollBy({ top: scrollAmount, behavior: "smooth" });
           }
           break;
 
@@ -97,57 +103,50 @@ export default function ReaderWebtoon({
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onNextChapter, onPrevChapter]);
-
-  const handleScroll = () => {
-    if (!containerRef.current) return;
-    // Lógica opcional para detectar fin de capítulo
-  };
 
   return (
     <div
       ref={containerRef}
-      onScroll={handleScroll}
-      className="w-full h-full overflow-y-auto bg-[#0a0f1a] flex flex-col items-center select-none custom-scrollbar"
+      className="custom-scrollbar flex h-full w-full select-none flex-col items-center overflow-y-auto bg-[#0a0f1a]"
     >
-      {/* Contenedor con ancho optimizado para Webtoon */}
-      <div className="w-full max-w-3xl flex flex-col items-center bg-black">
+      <div className="flex w-full max-w-3xl flex-col items-center bg-black">
         {pages?.map((page: string, idx: number) => {
           const pageImageUrl = getImageUrl(`${baseUrl}/data/${hash}/${page}`);
-          
+
           return (
-            <div key={idx} className="w-full flex justify-center leading-none relative aspect-[auto]">
+            <div
+              key={`${hash}-${idx}`}
+              className="relative flex w-full justify-center leading-none"
+            >
               <Image
                 src={pageImageUrl}
                 alt={`Página ${idx + 1}`}
-                width={800} // Ajuste sugerido para base
+                width={800}
                 height={1200}
                 unoptimized
-                draggable="false"
-                className="w-full h-auto object-contain block m-0 p-0"
-                style={{ height: 'auto' }}
+                draggable={false}
+                className="m-0 block h-auto w-full object-contain p-0"
+                style={{ height: "auto" }}
               />
             </div>
           );
         })}
       </div>
 
-      {/* Botones de navegación inferior */}
-      <div className="w-full max-w-3xl py-10 flex items-center justify-between px-6 bg-[#0a0f1a]">
+      <div className="flex w-full max-w-3xl items-center justify-between bg-[#0a0f1a] px-6 py-10">
         <button
           type="button"
           onClick={onPrevChapter}
-          className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold transition-all cursor-pointer"
+          className="cursor-pointer rounded-xl bg-white/5 px-4 py-2 text-xs font-bold text-gray-300 transition-all hover:bg-white/10"
         >
           ← Capítulo Anterior
         </button>
         <button
           type="button"
           onClick={onNextChapter}
-          className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-all cursor-pointer shadow-lg shadow-red-900/30"
+          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg transition-all ${NEXT_BUTTON_STYLES[accentColor]}`}
         >
           Capítulo Siguiente →
         </button>

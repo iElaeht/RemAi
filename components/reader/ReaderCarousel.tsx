@@ -35,12 +35,13 @@ export default function ReaderCarousel({
   const [isPageModalOpen, setIsPageModalOpen] = useState(false);
 
   const handleScroll = () => {
-    if (containerRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = containerRef.current;
-      const totalScrollable = scrollWidth - clientWidth;
-      setProgress(
-        totalScrollable > 0 ? (scrollLeft / totalScrollable) * 100 : 0,
-      );
+    if (!containerRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = containerRef.current;
+    const totalScrollable = scrollWidth - clientWidth;
+    setProgress(
+      totalScrollable > 0 ? (scrollLeft / totalScrollable) * 100 : 0,
+    );
+    if (clientWidth > 0) {
       setCurrentPage(Math.round(scrollLeft / clientWidth) + 1);
     }
   };
@@ -57,10 +58,14 @@ export default function ReaderCarousel({
     }
   };
 
-  // Manejo de atajos de teclado para el carrusel de manhwas
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.closest("nav"))
+      ) {
         return;
       }
 
@@ -106,7 +111,7 @@ export default function ReaderCarousel({
           }
           break;
 
-        case " ": // Barra espaciadora
+        case " ":
           e.preventDefault();
           if (isZoomed) break;
           if (e.shiftKey) {
@@ -115,12 +120,10 @@ export default function ReaderCarousel({
             } else {
               onPrevChapter?.();
             }
+          } else if (currentIndex < pages.length - 1) {
+            jumpToPage(currentIndex + 1);
           } else {
-            if (currentIndex < pages.length - 1) {
-              jumpToPage(currentIndex + 1);
-            } else {
-              onNextChapter?.();
-            }
+            onNextChapter?.();
           }
           break;
 
@@ -130,9 +133,7 @@ export default function ReaderCarousel({
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     currentPage,
     pages,
@@ -141,47 +142,66 @@ export default function ReaderCarousel({
     isTouch,
     onNextChapter,
     onPrevChapter,
+    resetZoom,
+    setIsZoomed,
   ]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (!isPageModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isPageModalOpen]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
       const firstPage = document.getElementById("page-0");
-      if (firstPage)
+      if (firstPage) {
         firstPage.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+      setCurrentPage(1);
+      setProgress(0);
     }, 100);
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [hash]);
 
   return (
-    <div className="relative w-full h-full bg-[#0a0f1a] flex flex-col select-none overflow-hidden">
-      {/* Header Interactivo del Carrusel */}
+    <div className="relative flex min-h-screen w-full select-none flex-col bg-[#0a0f1a]">
       <div
-        className={`w-full h-14 flex flex-col items-center justify-center bg-[#0a0f1a]/90 backdrop-blur-md gap-1 shrink-0 z-30 top-0 border-b border-white/5 transition-opacity ${isZoomed ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+        className={`sticky top-0 z-40 flex h-16 w-full shrink-0 flex-col items-center justify-center gap-1.5 border-b border-white/5 bg-[#0a0f1a]/90 backdrop-blur-md transition-opacity ${
+          isZoomed ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
       >
         <button
+          type="button"
           onClick={() => setIsPageModalOpen(true)}
-          className="group flex items-center gap-1.5 px-3 py-0.5 rounded-full transition-all cursor-pointer"
+          className="group flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 transition-all"
           title="Abrir selector rápido de páginas"
         >
-          <span className="text-gray-300 group-hover:text-white text-[11px] font-bold tracking-[0.15em] uppercase transition-colors">
+          <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-gray-300 transition-colors group-hover:text-white">
             Página {currentPage} / {pages?.length || 0}
           </span>
         </button>
 
-        <div className="w-1/3 sm:w-1/4 h-0.5 bg-gray-800 rounded-full overflow-hidden">
+        <div className="h-0.5 w-1/3 overflow-hidden rounded-full bg-gray-800 sm:w-1/4">
           <div
-            className="h-full bg-red-500 transition-all duration-100"
+            className="h-full bg-blue-500 transition-all duration-100"
             style={{ width: `${progress}%` }}
           />
         </div>
       </div>
 
-      {/* Contenedor Principal de Páginas */}
       <div
         ref={containerRef}
         onScroll={handleScroll}
         style={{ touchAction: "auto" }}
-        className={`flex-1 w-full h-full flex flex-row ${isZoomed ? "overflow-hidden" : "overflow-x-auto overflow-y-hidden snap-x snap-mandatory"} scroll-smooth`}
+        className={`flex w-full flex-1 flex-row scroll-smooth ${
+          isZoomed
+            ? "overflow-hidden"
+            : "snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+        }`}
       >
         {pages?.map((page: string, idx: number) => {
           const isCurrentPageZoomed = isZoomed && currentPage === idx + 1;
@@ -189,12 +209,14 @@ export default function ReaderCarousel({
 
           return (
             <div
-              key={idx}
+              key={`${hash}-${idx}`}
               id={`page-${idx}`}
-              className={`flex justify-center items-center shrink-0 transition-all duration-300 ${
+              className={`flex transition-all duration-300 ${
                 isCurrentPageZoomed
-                  ? `fixed inset-0 z-[100] bg-[#0a0f1a] w-screen h-screen ${isTouch ? "overflow-auto" : "cursor-crosshair"}`
-                  : "w-full h-full snap-center cursor-default p-2"
+                  ? `fixed inset-0 z-[100] h-screen w-screen bg-[#0a0f1a] ${
+                      isTouch ? "overflow-auto" : "cursor-crosshair"
+                    }`
+                  : "h-full min-w-full cursor-default snap-center items-center justify-center pb-2 pt-10"
               }`}
               onMouseMove={(e) =>
                 !isTouch &&
@@ -212,28 +234,30 @@ export default function ReaderCarousel({
                 const relativeX = e.clientX - rect.left;
 
                 if (relativeX <= zone) {
-                  idx === 0 ? onPrevChapter?.() : jumpToPage(idx - 1);
+                  if (idx === 0) onPrevChapter?.();
+                  else jumpToPage(idx - 1);
                 } else if (relativeX >= zone * 2) {
-                  idx === pages.length - 1
-                    ? onNextChapter?.()
-                    : jumpToPage(idx + 1);
+                  if (idx === pages.length - 1) onNextChapter?.();
+                  else jumpToPage(idx + 1);
                 } else if (!isTouch) {
                   setIsZoomed(true);
                 }
               }}
             >
               <div
-                className={`relative flex items-center justify-center w-full h-full`}
+                className={`relative flex w-full items-center justify-center ${
+                  isCurrentPageZoomed ? "h-full" : "h-[85vh] md:h-[92dvh]"
+                }`}
               >
                 <Image
                   src={pageImageUrl}
                   alt={`Página ${idx + 1}`}
                   fill
                   unoptimized
-                  draggable="false"
-                  className={`object-contain select-none transition-transform duration-100 ease-linear ${
+                  draggable={false}
+                  className={`pointer-events-none select-none object-contain transition-transform duration-100 ease-linear ${
                     isCurrentPageZoomed && isTouch
-                      ? "w-[200%] max-w-none h-auto"
+                      ? "h-auto w-[200%] max-w-none"
                       : ""
                   }`}
                   style={{
@@ -241,7 +265,6 @@ export default function ReaderCarousel({
                       isCurrentPageZoomed && !isTouch
                         ? `scale(1.8) translate(${50 - offset.x}%, ${50 - offset.y}%)`
                         : "scale(1) translate(0%, 0%)",
-                    pointerEvents: "none",
                   }}
                 />
               </div>
@@ -250,39 +273,44 @@ export default function ReaderCarousel({
         })}
       </div>
 
-      {/* Modal / Selector Rápido de Páginas */}
       {isPageModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="relative w-full max-w-lg max-h-[80vh] flex flex-col rounded-2xl bg-[#0e1422] border border-red-500/30 shadow-2xl p-6">
-            {/* Cabecera del Modal */}
-            <div className="flex items-center justify-between pb-4 border-b border-white/5">
+        <div
+          onClick={() => setIsPageModalOpen(false)}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-blue-500/30 bg-[#0e1422] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/5 pb-4">
               <div className="flex items-center gap-2">
-                <Grid size={18} className="text-red-400" />
-                <h3 className="text-sm font-bold text-white tracking-wide">
+                <Grid size={18} className="text-blue-400" />
+                <h3 className="text-sm font-bold tracking-wide text-white">
                   Seleccionar Página
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsPageModalOpen(false)}
-                className="text-neutral-400 hover:text-white bg-white/5 hover:bg-white/10 p-1.5 rounded-full transition-all cursor-pointer"
+                className="cursor-pointer rounded-full bg-white/5 p-1.5 text-neutral-400 transition-all hover:bg-white/10 hover:text-white"
                 aria-label="Cerrar modal"
               >
-                <X size={16} />
+                <X size={20} />
               </button>
             </div>
 
-            {/* Cuadrícula de Páginas */}
-            <div className="flex-1 overflow-y-auto py-4 grid grid-cols-5 sm:grid-cols-6 gap-2.5 pr-1 custom-scrollbar">
+            <div className="custom-scrollbar grid flex-1 grid-cols-5 gap-2.5 overflow-y-auto py-4 pr-1 sm:grid-cols-6">
               {pages.map((_, idx) => {
                 const isSelected = currentPage === idx + 1;
                 return (
                   <button
                     key={idx}
+                    type="button"
                     onClick={() => jumpToPage(idx)}
-                    className={`h-12 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center border cursor-pointer ${
+                    className={`flex h-12 cursor-pointer flex-col items-center justify-center rounded-xl border text-xs font-bold transition-all ${
                       isSelected
-                        ? "bg-red-600 border-red-400 text-white shadow-lg shadow-red-900/40 scale-105"
-                        : "bg-white/[0.03] border-white/5 text-neutral-300 hover:bg-white/10 hover:border-white/10 hover:text-white"
+                        ? "scale-105 border-blue-400 bg-blue-600 text-white shadow-lg shadow-blue-900/40"
+                        : "border-white/5 bg-white/[0.03] text-neutral-300 hover:border-white/10 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <span>{idx + 1}</span>
@@ -291,8 +319,7 @@ export default function ReaderCarousel({
               })}
             </div>
 
-            {/* Pie del Modal */}
-            <div className="pt-3 border-t border-white/5 text-center">
+            <div className="border-t border-white/5 pt-3 text-center">
               <span className="text-[11px] text-neutral-400">
                 Página actual:{" "}
                 <strong className="text-white">{currentPage}</strong> de{" "}

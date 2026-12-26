@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -199,19 +199,31 @@ export default function Navbar() {
   const showAvatarImage =
     Boolean(customAvatarUrl) && brokenAvatarSrc !== customAvatarUrl;
 
-  const [mediaVersion, setMediaVersion] = useState(0);
+  const rawAvatarUrl = typedUser?.avatarUrl ?? null;
+  const rawBannerUrl = typedUser?.bannerUrl ?? null;
+  const mediaSignature = `${rawAvatarUrl ?? ""}::${rawBannerUrl ?? ""}`;
 
   // Incrementar versión cuando cambia avatar/banner para forzar cache-busting
   // (uploadMediaAction sobrescribe la misma ruta, la URL no cambia)
-  useEffect(() => {
-    setMediaVersion((prev) => prev + 1);
-  }, [typedUser?.avatarUrl, typedUser?.bannerUrl]);
+  const [mediaState, setMediaState] = useState<{
+    signature: string;
+    version: number;
+  }>(() => ({
+    signature: mediaSignature,
+    version: 0,
+  }));
+
+  if (mediaState.signature !== mediaSignature) {
+    setMediaState((prev) => ({
+      signature: mediaSignature,
+      version: prev.version + 1,
+    }));
+  }
+
+  const mediaVersion = mediaState.version;
 
   const avatarSrcWithCacheBust = customAvatarUrl
     ? `${customAvatarUrl}?v=${mediaVersion}`
-    : null;
-  const bannerSrcWithCacheBust = customBannerUrl
-    ? `${customBannerUrl}?v=${mediaVersion}`
     : null;
 
   const handleNavbarAvatarError = useCallback(() => {
@@ -392,9 +404,13 @@ export default function Navbar() {
   const isActive = (path: string) => pathname === path;
 
   const isManhwaSection =
-    pathname.startsWith("/biblioteca/manhwas") || pathname.startsWith("/manhwas");
+    pathname.startsWith("/biblioteca/manhwas") ||
+    pathname.startsWith("/manhwas") ||
+    pathname.startsWith("/watch/manhwa");
   const isMangaSection =
-    pathname.startsWith("/biblioteca/mangas") || pathname.startsWith("/mangas");
+    pathname.startsWith("/biblioteca/mangas") ||
+    pathname.startsWith("/mangas") ||
+    pathname.startsWith("/watch/manga");
 
   const theme = isManhwaSection
     ? {
@@ -443,7 +459,7 @@ export default function Navbar() {
     if (showAvatarImage && customAvatarUrl) {
       return (
         <NavbarFreezeGif
-          key={customAvatarUrl}
+          key={`${customAvatarUrl}-${mediaVersion}`}
           src={avatarSrcWithCacheBust ?? customAvatarUrl}
           alt={typedUser?.username || "Avatar"}
           active={isAvatarHovered || isProfileMenuOpen}

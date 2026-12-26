@@ -1,9 +1,11 @@
 "use client";
+
 import { useEffect, useState, use, Suspense } from "react";
 import { useRouter } from "next/navigation";
-import ReaderHeader from "./components/ReaderHeader";
-import ReaderView from "./components/ReaderView";
-import ReaderEndModal from "./components/ReaderEndModal";
+import ReaderHeader from "@/components/reader/ReaderHeader";
+import ReaderView from "@/components/reader/ReaderView";
+import ReaderEndModal from "@/components/reader/ReaderEndModal";
+import ReaderLoadingSkeleton from "@/components/reader/ReaderLoadingSkeleton";
 import ChapterSidebar from "@/components/manga/chapters/ChapterSidebar";
 import { fetchAllChapters, Chapter } from "@/services/mangaService";
 
@@ -19,14 +21,15 @@ interface MangaData {
   chaptersList: Chapter[];
 }
 
-const createSlug = (text: string) => {
-  return text
+type MangaReadingMode = "carousel" | "vertical";
+
+const createSlug = (text: string) =>
+  text
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)+/g, "");
-};
 
 interface ReaderContentProps {
   mangaId: string;
@@ -35,55 +38,23 @@ interface ReaderContentProps {
   mangaSlug: string;
 }
 
-// Componente auxiliar para el diseño de carga (Skeleton)
-function ReaderLoadingSkeleton() {
-  return (
-    <main className="w-full bg-[#0a0f1a] min-h-screen text-white flex flex-col select-none overflow-hidden animate-in fade-in duration-300">
-      {/* Esqueleto de la barra superior (estático y sin parpadeos) */}
-      <header className="w-full h-16 bg-[#111827]/80 border-b border-white/5 flex items-center justify-between px-4 md:px-6">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-white/5 border border-white/5 rounded-xl" />
-          <div className="space-y-1.5">
-            <div className="h-4 bg-white/10 rounded-md w-36 md:w-56" />
-            <div className="h-3 bg-white/5 rounded-md w-24" />
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-white/5 border border-white/5 rounded-xl hidden sm:block" />
-          <div className="w-9 h-9 bg-white/10 border border-white/5 rounded-xl" />
-          <div className="w-20 h-9 bg-white/5 border border-white/5 rounded-xl hidden sm:block" />
-        </div>
-      </header>
-
-      {/* Esqueleto de la zona de páginas central (estable con spinner fluido) */}
-      <div className="flex-1 flex flex-col items-center justify-center p-4 md:p-8">
-        <div className="w-full max-w-2xl aspect-[3/4] bg-[#111827]/60 border border-white/5 rounded-2xl flex flex-col items-center justify-center gap-3 shadow-2xl">
-          <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
-            <div className="w-6 h-6 border-2 border-white/20 border-t-white/80 rounded-full animate-spin" />
-          </div>
-          <p className="text-xs text-neutral-400 font-medium tracking-wide">
-            Cargando páginas del capítulo...
-          </p>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentProps) {
+function ReaderContent({
+  mangaId,
+  lang,
+  chapterId,
+  mangaSlug,
+}: ReaderContentProps) {
   const router = useRouter();
 
-  const [readingMode, setReadingMode] = useState<"carousel" | "vertical">(
-    () => {
-      if (typeof window !== "undefined") {
-        const savedMode = localStorage.getItem("reading_mode");
-        return savedMode === "carousel" || savedMode === "vertical"
-          ? savedMode
-          : "carousel";
-      }
-      return "carousel";
-    },
-  );
+  const [readingMode, setReadingMode] = useState<MangaReadingMode>(() => {
+    if (typeof window !== "undefined") {
+      const savedMode = localStorage.getItem("reading_mode");
+      return savedMode === "carousel" || savedMode === "vertical"
+        ? savedMode
+        : "carousel";
+    }
+    return "carousel";
+  });
 
   const [currentLang, setCurrentLang] = useState(lang);
   const [data, setData] = useState<MangaData | null>(null);
@@ -91,36 +62,70 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isEndModalOpen, setIsEndModalOpen] = useState(false);
 
-  const toggleReadingMode = () => {
-    const newMode = readingMode === "carousel" ? "vertical" : "carousel";
-    setReadingMode(newMode);
-    localStorage.setItem("reading_mode", newMode);
+  useEffect(() => {
+    setCurrentLang(lang);
+  }, [lang]);
+
+  const handleToggleReadingMode = (nextMode?: "carousel" | "vertical" | "webtoon") => {
+    const resolved: MangaReadingMode =
+      nextMode === "vertical" || nextMode === "carousel"
+        ? nextMode
+        : readingMode === "carousel"
+          ? "vertical"
+          : "carousel";
+    setReadingMode(resolved);
+    try {
+      localStorage.setItem("reading_mode", resolved);
+    } catch {
+      // Ignorar fallos de storage
+    }
   };
 
   useEffect(() => {
-    localStorage.setItem("manga_lang", currentLang);
+    try {
+      localStorage.setItem("manga_lang", currentLang);
+    } catch {
+      // Ignorar fallos de storage
+    }
   }, [currentLang]);
 
   useEffect(() => {
-    if (currentLang !== lang) {
-      if (data) {
-        router.push(`/watch/manga/${mangaId}/${currentLang}/${chapterId}/${mangaSlug}`);
-      }
+    if (currentLang !== lang && data) {
+      router.push(
+        `/watch/manga/${mangaId}/${currentLang}/${chapterId}/${mangaSlug}`,
+      );
     }
   }, [currentLang, lang, data, mangaId, chapterId, mangaSlug, router]);
 
   useEffect(() => {
-    fetch(`/api/read/${chapterId}?lang=${currentLang}`)
+    let active = true;
+    const controller = new AbortController();
+
+    fetch(`/api/read/${chapterId}?lang=${currentLang}`, {
+      signal: controller.signal,
+    })
       .then((res) => res.json())
-      .then((json) => {
+      .then((json: MangaData) => {
+        if (!active) return;
         setData(json);
         if (json.mangaId) {
-          fetchAllChapters(json.mangaId).then((chapters) => {
-            setChaptersList(chapters);
-          });
+          fetchAllChapters(json.mangaId)
+            .then((chapters) => {
+              if (active) setChaptersList(chapters);
+            })
+            .catch((err) => console.error("Error cargando capítulos:", err));
         }
       })
-      .catch((err) => console.error("Error cargando:", err));
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error cargando:", err);
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [chapterId, currentLang]);
 
   useEffect(() => {
@@ -158,16 +163,21 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
 
     if (newIndex >= 0 && newIndex < sortedChapters.length) {
       const nextChapter = sortedChapters[newIndex];
-      const titleSlug = data?.mangaTitle ? createSlug(data.mangaTitle) : mangaSlug;
-      router.push(`/watch/manga/${mangaId}/${currentLang}/${nextChapter.id}/${titleSlug}`);
+      const titleSlug = data?.mangaTitle
+        ? createSlug(data.mangaTitle)
+        : mangaSlug;
+      router.push(
+        `/watch/manga/${mangaId}/${currentLang}/${nextChapter.id}/${titleSlug}`,
+      );
     }
   };
 
   if (!data) return <ReaderLoadingSkeleton />;
 
   return (
-    <main className="w-full bg-[#0a0f1a] min-h-screen">
+    <main className="min-h-screen w-full bg-[#0a0f1a]">
       <ReaderHeader
+        mediaType="manga"
         mangaTitle={data.mangaTitle}
         author={data.author}
         chapter={data.chapterNum}
@@ -178,10 +188,11 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
         onPrevChapter={() => navigateChapter("prev")}
         onNextChapter={() => navigateChapter("next")}
         readingMode={readingMode}
-        onToggleReadingMode={toggleReadingMode}
+        onToggleReadingMode={handleToggleReadingMode}
       />
 
       <ReaderView
+        mediaType="manga"
         pages={data.pages}
         baseUrl={data.baseUrl}
         hash={data.chapterHash}
@@ -203,8 +214,9 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
 
       <ReaderEndModal
         isOpen={isEndModalOpen}
-        mangaTitle={data.mangaTitle}
-        mangaId={data.mangaId}
+        mediaType="manga"
+        title={data.mangaTitle}
+        mediaId={data.mangaId}
         chapterNum={data.chapterNum}
         volume={data.volume}
         onClose={() => setIsEndModalOpen(false)}
@@ -216,7 +228,12 @@ function ReaderContent({ mangaId, lang, chapterId, mangaSlug }: ReaderContentPro
 export default function LectorManga({
   params,
 }: {
-  params: Promise<{ mangaId: string; lang: string; chapterId: string; mangaSlug: string }>;
+  params: Promise<{
+    mangaId: string;
+    lang: string;
+    chapterId: string;
+    mangaSlug: string;
+  }>;
 }) {
   const resolvedParams = use(params);
   return (
