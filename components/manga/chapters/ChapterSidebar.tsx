@@ -16,6 +16,7 @@ interface Props {
   loading: boolean;
   mangaId: string;
   mangaTitle: string;
+  currentChapterId?: string;
 }
 
 const CLOSED_VOL_SENTINEL = "__closed__";
@@ -29,22 +30,54 @@ export default function ChapterSidebar({
   loading,
   mangaId,
   mangaTitle,
+  currentChapterId,
 }: Props) {
   const volumeGroups = useMemo(
     () => groupChaptersByVolume(chapters, lang),
     [chapters, lang],
   );
 
-  const [selectedVol, setSelectedVol] = useState<string | null>(null);
+  const currentChapter = useMemo(
+    () =>
+      currentChapterId
+        ? (chapters.find((ch) => ch.id === currentChapterId) ?? null)
+        : null,
+    [chapters, currentChapterId],
+  );
+
+  const currentVolumeKey = useMemo(() => {
+    if (!currentChapterId || volumeGroups.length === 0) return null;
+    const match = volumeGroups.find((group) =>
+      group.chapters.some((ch) => ch.id === currentChapterId),
+    );
+    return match?.volume ?? null;
+  }, [volumeGroups, currentChapterId]);
+
+  const contextSyncKey = `${isOpen ? "open" : "closed"}:${currentVolumeKey ?? ""}`;
+  const [volState, setVolState] = useState<{
+    syncKey: string;
+    selectedVol: string | null;
+  }>({
+    syncKey: contextSyncKey,
+    selectedVol: null,
+  });
+
+  // Sincroniza el volumen por defecto al abrir o cambiar de capítulo/idioma sin usar useEffect
+  const effectiveSelectedVol =
+    volState.syncKey === contextSyncKey ? volState.selectedVol : null;
 
   const activeVol = useMemo(() => {
     if (volumeGroups.length === 0) return null;
-    if (selectedVol === CLOSED_VOL_SENTINEL) return null;
-    if (selectedVol && volumeGroups.some((g) => g.volume === selectedVol)) {
-      return selectedVol;
+    if (effectiveSelectedVol === CLOSED_VOL_SENTINEL) return null;
+    if (
+      effectiveSelectedVol &&
+      volumeGroups.some((g) => g.volume === effectiveSelectedVol)
+    ) {
+      return effectiveSelectedVol;
     }
+    if (currentVolumeKey) return currentVolumeKey;
     return volumeGroups[0].volume;
-  }, [volumeGroups, selectedVol]);
+  }, [volumeGroups, effectiveSelectedVol, currentVolumeKey]);
 
   // Bloqueo blindado de scroll + Escape mientras el drawer está abierto
   useEffect(() => {
@@ -82,15 +115,20 @@ export default function ChapterSidebar({
   }, [isOpen, onClose]);
 
   const handleToggle = (vol: string) => {
-    setSelectedVol((prev) => {
+    setVolState((prev) => {
+      const baseSelected =
+        prev.syncKey === contextSyncKey ? prev.selectedVol : null;
       const current =
-        prev === CLOSED_VOL_SENTINEL
+        baseSelected === CLOSED_VOL_SENTINEL
           ? null
-          : prev && volumeGroups.some((g) => g.volume === prev)
-            ? prev
-            : volumeGroups[0]?.volume ?? null;
+          : baseSelected && volumeGroups.some((g) => g.volume === baseSelected)
+            ? baseSelected
+            : (currentVolumeKey ?? volumeGroups[0]?.volume ?? null);
 
-      return current === vol ? CLOSED_VOL_SENTINEL : vol;
+      return {
+        syncKey: contextSyncKey,
+        selectedVol: current === vol ? CLOSED_VOL_SENTINEL : vol,
+      };
     });
   };
 
@@ -144,7 +182,7 @@ export default function ChapterSidebar({
             isOpen ? "opacity-100" : "opacity-0"
           }`}
         >
-          <div className="flex justify-between items-start gap-3 mb-5">
+          <div className="flex justify-between items-start gap-3 mb-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-400 shrink-0">
                 <BookOpen size={18} />
@@ -171,6 +209,18 @@ export default function ChapterSidebar({
             </button>
           </div>
 
+          {currentChapter && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-3.5 py-2 text-xs">
+              <span className="text-neutral-400">Leyendo ahora:</span>
+              <span className="truncate font-semibold text-rose-200">
+                Cap. {currentChapter.number}
+                {currentChapter.groupName
+                  ? ` · ${currentChapter.groupName}`
+                  : ""}
+              </span>
+            </div>
+          )}
+
           <ChapterControls chapters={chapters} lang={lang} setLang={setLang} />
 
           <div className="mt-5 flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pr-1.5 custom-scrollbar">
@@ -190,6 +240,7 @@ export default function ChapterSidebar({
                     onToggle={() => handleToggle(group.volume)}
                     mangaId={mangaId}
                     mangaTitle={mangaTitle}
+                    currentChapterId={currentChapterId}
                   />
                 ))}
               </div>

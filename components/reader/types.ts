@@ -9,10 +9,12 @@ export type ReaderWebtoonAccent = "pink" | "red";
 export interface ReaderChapterData {
   mangaId: string;
   mangaTitle: string;
+  chapterTitle?: string;
   author: string;
   chapterNum: string;
   volume: string;
   pages: string[];
+  dataSaver?: string[];
   baseUrl: string;
   chapterHash: string;
   chaptersList?: Chapter[];

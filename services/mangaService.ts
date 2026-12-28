@@ -28,6 +28,8 @@ interface RawChapterResponseItem {
   };
 }
 
+const MAX_CHAPTER_PAGES = 50;
+
 export const fetchAllChapters = async (mangaId: string): Promise<Chapter[]> => {
   if (!mangaId) return [];
 
@@ -35,8 +37,9 @@ export const fetchAllChapters = async (mangaId: string): Promise<Chapter[]> => {
     const chapterMap = new Map<string, Chapter>();
     let offset = 0;
     let total = Number.POSITIVE_INFINITY;
+    let pagesFetched = 0;
 
-    while (chapterMap.size < total) {
+    while (chapterMap.size < total && pagesFetched < MAX_CHAPTER_PAGES) {
       const res = await fetch(
         `/api/chapter?mangaId=${encodeURIComponent(mangaId)}&offset=${offset}`,
       );
@@ -49,6 +52,8 @@ export const fetchAllChapters = async (mangaId: string): Promise<Chapter[]> => {
 
       if (batch.length === 0) break;
 
+      const prevSize = chapterMap.size;
+
       for (const item of batch) {
         if (!item?.id) continue;
 
@@ -58,16 +63,22 @@ export const fetchAllChapters = async (mangaId: string): Promise<Chapter[]> => {
             ? item.attributes.title
             : null);
 
+        const resolvedVolume =
+          (typeof item.volume === "string" ? item.volume : null) ??
+          (typeof item.attributes?.volume === "string"
+            ? item.attributes.volume
+            : null);
+
         const normalized: Chapter = {
           id: item.id,
-          number: String(item.number ?? item.attributes?.chapter ?? ""),
+          number: String(item.number ?? item.attributes?.chapter ?? "").trim(),
           language: String(
             item.language ?? item.attributes?.translatedLanguage ?? "",
-          ),
+          ).trim(),
           title: resolvedTitle ? resolvedTitle.trim() : null,
           groupName:
             typeof item.groupName === "string" ? item.groupName.trim() : null,
-          volume: item.volume ?? item.attributes?.volume ?? null,
+          volume: resolvedVolume ? resolvedVolume.trim() : null,
           attributes: item.attributes,
         };
 
@@ -75,13 +86,19 @@ export const fetchAllChapters = async (mangaId: string): Promise<Chapter[]> => {
       }
 
       const apiTotal = Number(result?.total);
-      total = Number.isFinite(apiTotal) && apiTotal >= 0 ? apiTotal : batch.length;
+      total =
+        Number.isFinite(apiTotal) && apiTotal >= 0
+          ? apiTotal
+          : batch.length;
       offset += batch.length;
+      pagesFetched += 1;
+
+      if (chapterMap.size === prevSize && offset >= total) break;
     }
 
     return Array.from(chapterMap.values());
   } catch (error) {
-    console.error("Rem AI - Error recuperando capítulos:", error);
+    console.error("MangasRem - Error recuperando capítulos:", error);
     return [];
   }
 };

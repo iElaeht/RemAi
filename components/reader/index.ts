@@ -1,3 +1,5 @@
+export { default as WatchReader } from "./WatchReader";
+
 export { default as ReaderHeader } from "./ReaderHeader";
 export type { ReadingMode } from "./ReaderHeader";
 
@@ -11,9 +13,6 @@ export { default as ReaderWebtoon } from "./ReaderWebtoon";
 export { default as ReaderEndModal } from "./ReaderEndModal";
 export type { ReaderEndModalProps } from "./ReaderEndModal";
 
-export { default as ReaderQuickSearch } from "./ReaderQuickSearch";
-export type { ReaderMediaType } from "./types";
-
 export { default as ReaderLoadingSkeleton } from "./ReaderLoadingSkeleton";
 
 export {
@@ -21,4 +20,16 @@ export {
   isReaderModeAllowed,
   resolveReaderMode,
 } from "./config";
-export type { ReaderMediaConfig, ReaderMode } from "./config";
+export type { ReaderMediaConfig } from "./config";
+
+export type {
+  ReaderMediaType,
+  ReaderMode,
+  ReaderScrollContainer,
+  ReaderWebtoonAccent,
+  ReaderChapterData,
+  ReaderRouteParams,
+  MangaRouteParams,
+  ManhwaRouteParams,
+  ReaderBaseProps,
+} from "./types";

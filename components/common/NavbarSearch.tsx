@@ -153,6 +153,7 @@ export default function NavbarSearch({
   const [expanded, setExpanded] = useState(false);
 
   const requestSeqRef = useRef(0);
+  const lastClearTimeRef = useRef(0);
   const cleanQuery = useMemo(() => sanitizeQuery(draft), [draft]);
   const showingRecommendations = cleanQuery.length === 0;
 
@@ -163,7 +164,6 @@ export default function NavbarSearch({
     return raw.slice(0, MAX_RESULTS);
   }, [showingRecommendations, recommendations, cleanQuery, results]);
 
-  // Acordeón con montaje/desmontaje sincronizado y limpieza al cerrar
   useEffect(() => {
     let raf1 = 0;
     let raf2 = 0;
@@ -209,6 +209,7 @@ export default function NavbarSearch({
         top: `${Math.round(rect.bottom)}px`,
         right: `${Math.max(16, Math.round(window.innerWidth - rect.right))}px`,
         width: `${Math.round(width)}px`,
+        maxWidth: "calc(100vw - 32px)",
       });
     };
 
@@ -320,18 +321,30 @@ export default function NavbarSearch({
     [onClose, router],
   );
 
-  const handleClearOrClose = () => {
-    if (draft.length > 0) {
-      setDraft("");
-      setResults([]);
-      setErrorMsg(null);
-      setActiveIndex(-1);
-      inputRef.current?.focus();
-    } else {
-      setActiveIndex(-1);
-      onClose();
-    }
-  };
+  const handleClearAction = useCallback(
+    (e: React.SyntheticEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const now = Date.now();
+      if (now - lastClearTimeRef.current < 120) return;
+      lastClearTimeRef.current = now;
+
+      if (draft.length > 0) {
+        requestSeqRef.current += 1;
+        setDraft("");
+        setResults([]);
+        setErrorMsg(null);
+        setActiveIndex(-1);
+        setIsSearching(false);
+        window.setTimeout(() => inputRef.current?.focus(), 0);
+      } else {
+        setActiveIndex(-1);
+        onClose();
+      }
+    },
+    [draft, inputRef, onClose],
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
@@ -446,7 +459,8 @@ export default function NavbarSearch({
     return (
       <div
         ref={containerRef}
-        className={`relative border-t ${borderClass} ${navBgClass} backdrop-blur-xl md:hidden`}
+        data-navbar-search="true"
+        className={`relative z-[70] border-t ${borderClass} ${navBgClass} backdrop-blur-xl md:hidden`}
       >
         <div className="px-4 py-3">
           <div
@@ -474,7 +488,9 @@ export default function NavbarSearch({
             />
             <button
               type="button"
-              onClick={handleClearOrClose}
+              data-navbar-search-clear="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleClearAction}
               aria-label={draft ? "Limpiar búsqueda" : "Cerrar buscador"}
               tabIndex={isOpen ? 0 : -1}
               className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center text-neutral-400 transition-colors hover:text-[#EFFFFA]"
@@ -486,6 +502,7 @@ export default function NavbarSearch({
 
         <div
           role="listbox"
+          aria-hidden={!expanded}
           aria-label={
             showingRecommendations
               ? "Nuestras recomendaciones"
@@ -500,7 +517,11 @@ export default function NavbarSearch({
   }
 
   return (
-    <div ref={containerRef} className="relative flex items-center">
+    <div
+      ref={containerRef}
+      data-navbar-search="true"
+      className="relative z-[70] flex items-center"
+    >
       <div
         className={`flex h-9 items-center transition-all duration-300 ease-out ${
           isOpen
@@ -540,7 +561,9 @@ export default function NavbarSearch({
 
         <button
           type="button"
-          onClick={handleClearOrClose}
+          data-navbar-search-clear="true"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleClearAction}
           aria-label={draft ? "Limpiar búsqueda" : "Cerrar buscador"}
           tabIndex={isOpen ? 0 : -1}
           className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-neutral-400 transition-all duration-200 hover:text-[#EFFFFA] ${
@@ -556,13 +579,14 @@ export default function NavbarSearch({
       {mounted && (
         <div
           role="listbox"
+          aria-hidden={!expanded}
           aria-label={
             showingRecommendations
               ? "Nuestras recomendaciones"
               : "Resultados de búsqueda"
           }
           style={panelStyle}
-          className={`fixed z-50 border-b ${borderClass} ${dropdownBg} shadow-2xl shadow-black/50 backdrop-blur-xl`}
+          className={`fixed z-[70] border-b ${borderClass} ${dropdownBg} shadow-2xl shadow-black/50 backdrop-blur-xl`}
         >
           {renderAccordionBody("px-5 sm:px-6")}
         </div>

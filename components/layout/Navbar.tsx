@@ -203,8 +203,6 @@ export default function Navbar() {
   const rawBannerUrl = typedUser?.bannerUrl ?? null;
   const mediaSignature = `${rawAvatarUrl ?? ""}::${rawBannerUrl ?? ""}`;
 
-  // Incrementar versión cuando cambia avatar/banner para forzar cache-busting
-  // (uploadMediaAction sobrescribe la misma ruta, la URL no cambia)
   const [mediaState, setMediaState] = useState<{
     signature: string;
     version: number;
@@ -264,13 +262,24 @@ export default function Navbar() {
     if (!isSearchOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (
-        searchRef.current?.contains(target) ||
-        mobileSearchRef.current?.contains(target)
-      ) {
-        return;
-      }
+      const target = event.target as HTMLElement | null;
+      const path =
+        typeof event.composedPath === "function" ? event.composedPath() : [];
+
+      const isInsideSearch =
+        (target &&
+          (searchRef.current?.contains(target) ||
+            mobileSearchRef.current?.contains(target) ||
+            target.closest('[data-navbar-search="true"]') ||
+            target.closest('[data-navbar-search-clear="true"]'))) ||
+        path.some(
+          (node) =>
+            node instanceof HTMLElement &&
+            (node.dataset?.navbarSearch === "true" ||
+              node.dataset?.navbarSearchClear === "true"),
+        );
+
+      if (isInsideSearch) return;
       setIsSearchOpen(false);
     };
 
@@ -280,10 +289,10 @@ export default function Navbar() {
       }
     };
 
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isSearchOpen]);
@@ -679,7 +688,10 @@ export default function Navbar() {
             <Heart size={17} aria-hidden="true" />
           </a>
 
-          <span className="mx-1 h-4 w-px bg-[#B1E5F2]/15" aria-hidden="true" />
+          <span
+            className="mx-1 h-4 w-px bg-[#B1E5F2]/15"
+            aria-hidden="true"
+          />
 
           {isLoaded &&
             (isSignedIn ? (
@@ -745,7 +757,9 @@ export default function Navbar() {
               onMouseLeave={() => setIsAvatarHovered(false)}
               onFocus={() => setIsAvatarHovered(true)}
               onBlur={() => setIsAvatarHovered(false)}
-              onClick={() => toggleProfileMenuFrom(mobileProfileBtnRef.current)}
+              onClick={() =>
+                toggleProfileMenuFrom(mobileProfileBtnRef.current)
+              }
               className="group inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-1.5 text-sm leading-none text-neutral-200 transition-colors duration-150 hover:text-[#B1E5F2]"
               aria-label="Abrir menú de perfil"
               aria-expanded={isProfileMenuOpen}
@@ -822,7 +836,9 @@ export default function Navbar() {
                 <ChevronDown
                   size={16}
                   className={`transition-transform duration-200 ease-out ${
-                    isMobileLibraryOpen ? `rotate-180 ${theme.accentText}` : ""
+                    isMobileLibraryOpen
+                      ? `rotate-180 ${theme.accentText}`
+                      : ""
                   }`}
                 />
               </button>

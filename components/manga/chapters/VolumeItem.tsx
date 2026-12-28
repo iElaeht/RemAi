@@ -17,6 +17,7 @@ interface Props {
   onToggle: () => void;
   mangaId: string;
   mangaTitle: string;
+  currentChapterId?: string;
 }
 
 export default function VolumeItem({
@@ -25,10 +26,15 @@ export default function VolumeItem({
   onToggle,
   mangaId,
   mangaTitle,
+  currentChapterId,
 }: Props) {
   const pathname = usePathname();
   const mangaSlug = createSlug(mangaTitle);
   const mediaType = pathname?.includes("/manhwa") ? "manhwa" : "manga";
+
+  const hasCurrentChapter = Boolean(
+    currentChapterId && group.chapters.some((ch) => ch.id === currentChapterId),
+  );
 
   const volumeLabel =
     group.volume === "Sin Volumen"
@@ -43,11 +49,19 @@ export default function VolumeItem({
         aria-expanded={isOpen}
         onClick={onToggle}
         className={`relative w-full py-3 flex items-center justify-between gap-3 group transition-colors px-2.5 rounded-lg cursor-pointer ${
-          isOpen ? "bg-white/[0.03]" : "hover:bg-white/[0.02]"
+          isOpen
+            ? "bg-white/[0.03]"
+            : hasCurrentChapter
+              ? "bg-rose-500/[0.04] hover:bg-rose-500/[0.07]"
+              : "hover:bg-white/[0.02]"
         }`}
       >
-        {isOpen && (
-          <span className="absolute left-0 inset-y-2 w-[2px] rounded-r bg-rose-500/80" />
+        {(isOpen || hasCurrentChapter) && (
+          <span
+            className={`absolute left-0 inset-y-2 w-[2px] rounded-r ${
+              isOpen ? "bg-rose-500/80" : "bg-rose-400/50"
+            }`}
+          />
         )}
 
         <div className="flex items-center gap-3 min-w-0">
@@ -55,7 +69,9 @@ export default function VolumeItem({
             className={`h-8 w-8 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
               isOpen
                 ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
-                : "bg-[#0e1526] border-white/10 text-neutral-400 group-hover:text-neutral-200 group-hover:border-white/20"
+                : hasCurrentChapter
+                  ? "bg-rose-500/10 border-rose-500/25 text-rose-300"
+                  : "bg-[#0e1526] border-white/10 text-neutral-400 group-hover:text-neutral-200 group-hover:border-white/20"
             }`}
           >
             <Layers size={15} />
@@ -115,6 +131,8 @@ export default function VolumeItem({
             }`}
           >
             {group.chapters.map((ch) => {
+              const isCurrent =
+                Boolean(currentChapterId) && ch.id === currentChapterId;
               const chLang = encodeURIComponent(ch.language || "es");
               const subtitle =
                 (ch.title ?? "").trim() || (ch.groupName ?? "").trim() || "";
@@ -123,16 +141,35 @@ export default function VolumeItem({
                 <a
                   key={ch.id}
                   href={`/watch/${mediaType}/${mangaId}/${chLang}/${ch.id}/${mangaSlug}`}
-                  className="relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-md bg-[#0e1526]/90 hover:bg-[#161c30] border border-white/5 hover:border-rose-500/35 transition-all duration-150 group/chapter overflow-hidden active:scale-[0.995]"
+                  aria-current={isCurrent ? "page" : undefined}
+                  className={`relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-md border transition-all duration-150 group/chapter overflow-hidden active:scale-[0.995] ${
+                    isCurrent
+                      ? "bg-rose-500/15 border-rose-400/50 shadow-[0_0_16px_rgba(244,63,94,0.14)]"
+                      : "bg-[#0e1526]/90 hover:bg-[#161c30] border-white/5 hover:border-rose-500/35"
+                  }`}
                 >
-                  <span className="absolute left-0 inset-y-0 w-[2.5px] bg-rose-500/75 group-hover/chapter:bg-rose-400 group-hover/chapter:shadow-[0_0_10px_rgba(244,63,94,0.5)] transition-all" />
+                  <span
+                    className={`absolute left-0 inset-y-0 transition-all ${
+                      isCurrent
+                        ? "w-[3px] bg-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
+                        : "w-[2.5px] bg-rose-500/75 group-hover/chapter:bg-rose-400 group-hover/chapter:shadow-[0_0_10px_rgba(244,63,94,0.5)]"
+                    }`}
+                  />
 
                   <div className="flex items-center gap-2 min-w-0 pl-1">
                     <BookOpen
                       size={13}
-                      className="text-neutral-500 group-hover/chapter:text-rose-400 transition-colors shrink-0"
+                      className={`transition-colors shrink-0 ${
+                        isCurrent
+                          ? "text-rose-300"
+                          : "text-neutral-500 group-hover/chapter:text-rose-400"
+                      }`}
                     />
-                    <span className="text-xs font-bold text-neutral-100 tabular-nums shrink-0">
+                    <span
+                      className={`text-xs font-bold tabular-nums shrink-0 ${
+                        isCurrent ? "text-white" : "text-neutral-100"
+                      }`}
+                    >
                       Cap. {ch.number || "0"}
                     </span>
 
@@ -145,7 +182,11 @@ export default function VolumeItem({
                           |
                         </span>
                         <span
-                          className="text-xs text-neutral-400 group-hover/chapter:text-neutral-200 transition-colors truncate"
+                          className={`text-xs transition-colors truncate ${
+                            isCurrent
+                              ? "text-rose-100/90"
+                              : "text-neutral-400 group-hover/chapter:text-neutral-200"
+                          }`}
                           title={subtitle}
                         >
                           {subtitle}
@@ -154,10 +195,21 @@ export default function VolumeItem({
                     )}
                   </div>
 
-                  <ChevronRight
-                    size={14}
-                    className="text-neutral-600 group-hover/chapter:text-rose-400 group-hover/chapter:translate-x-0.5 transition-all shrink-0"
-                  />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isCurrent && (
+                      <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200 ring-1 ring-inset ring-rose-400/35">
+                        Actual
+                      </span>
+                    )}
+                    <ChevronRight
+                      size={14}
+                      className={`transition-all ${
+                        isCurrent
+                          ? "text-rose-300 translate-x-0.5"
+                          : "text-neutral-600 group-hover/chapter:text-rose-400 group-hover/chapter:translate-x-0.5"
+                      }`}
+                    />
+                  </div>
                 </a>
               );
             })}

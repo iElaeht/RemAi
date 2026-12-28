@@ -15,6 +15,8 @@ interface ReaderViewProps {
   mediaType?: ReaderMediaType;
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
+  isChromeHidden?: boolean;
+  onToggleChrome?: () => void;
 }
 
 export default function ReaderView({
@@ -25,23 +27,29 @@ export default function ReaderView({
   mediaType = "manga",
   onNextChapter,
   onPrevChapter,
+  isChromeHidden = false,
+  onToggleChrome,
 }: ReaderViewProps) {
   const isManhwa = mediaType === "manhwa";
   const effectiveMode: ReaderViewMode =
     !isManhwa && mode === "webtoon" ? "carousel" : mode;
 
-  const wrapperClass = isManhwa
-    ? "h-full w-full overflow-hidden"
-    : "min-h-screen w-full";
+  const isCarousel = effectiveMode === "carousel";
 
   return (
-    <div className={wrapperClass}>
+    <div
+      className={
+        isCarousel
+          ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+          : "flex min-h-0 w-full flex-1 flex-col"
+      }
+    >
       {effectiveMode === "vertical" ? (
         <ReaderVertical
           pages={pages}
           baseUrl={baseUrl}
           hash={hash}
-          scrollContainer={isManhwa ? "self" : "window"}
+          scrollContainer="window"
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
         />
@@ -53,6 +61,8 @@ export default function ReaderView({
           accentColor={isManhwa ? "red" : "pink"}
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
+          isChromeHidden={isChromeHidden}
+          onToggleChrome={onToggleChrome}
         />
       ) : (
         <ReaderCarousel
@@ -61,6 +71,8 @@ export default function ReaderView({
           hash={hash}
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
+          isChromeHidden={isChromeHidden}
+          onToggleChrome={onToggleChrome}
         />
       )}
     </div>
