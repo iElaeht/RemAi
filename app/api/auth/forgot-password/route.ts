@@ -83,14 +83,6 @@ export async function POST(req: Request) {
       }),
     ]);
 
-    if (process.env.NODE_ENV === "development" || process.env.LOCAL_AUTH_DEBUG === "true") {
-      console.log("=== CÓDIGO DE RESTABLECIMIENTO ===");
-      console.log(`Usuario: ${user.email}`);
-      console.log(`Código: ${code}`);
-      console.log(`Expira: ${expiresAt.toISOString()}`);
-      console.log("==================================");
-    }
-
     try {
       await sendPasswordResetCodeEmail(user.email, code);
     } catch (mailErr) {

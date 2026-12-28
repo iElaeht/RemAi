@@ -45,6 +45,35 @@ interface ServerResponse {
   };
 }
 
+const BACKOFF_BASE_MS = 1000;
+const MAX_RETRIES = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(
+  url: string,
+  headers: Record<string, string>,
+  attempt: number
+): Promise<Response> {
+  const res = await fetch(url, { headers });
+
+  if (res.status === 429 || (res.status >= 500 && res.status < 600)) {
+    const retryAfter = res.headers.get("Retry-After");
+    const waitMs = retryAfter
+      ? Number.parseInt(retryAfter, 10) * 1000
+      : BACKOFF_BASE_MS * Math.pow(2, attempt);
+
+    if (attempt < MAX_RETRIES) {
+      await sleep(waitMs);
+      return fetchWithRetry(url, headers, attempt + 1);
+    }
+  }
+
+  return res;
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -64,17 +93,19 @@ export async function GET(
   }
 
   try {
-    // 1. Obtenemos capítulo y servidor de imágenes primero
+    // 1. Obtenemos capítulo y servidor de imágenes primero (con reintentos para 429/5xx)
     const [chapterRes, serverRes] = await Promise.all([
-      fetch(`https://api.mangadex.org/chapter/${id}?includes[]=manga`, {
+      fetchWithRetry(
+        `https://api.mangadex.org/chapter/${id}?includes[]=manga`,
         headers,
-      }),
-      fetch(`https://api.mangadex.org/at-home/server/${id}`, { headers }),
+        0
+      ),
+      fetchWithRetry(`https://api.mangadex.org/at-home/server/${id}`, headers, 0),
     ]);
 
     if (!chapterRes.ok || !serverRes.ok) {
       console.error(
-        `Rem AI - Error de conexión: ${chapterRes.status} / ${serverRes.status}`
+        `MangasRem - Error de conexión: ${chapterRes.status} / ${serverRes.status}`
       );
       return NextResponse.json(
         { error: 'Error al conectar con el servidor de imágenes' },
@@ -94,15 +125,16 @@ export async function GET(
     // Extraemos el título del capítulo si existe
     const chapterTitle = chapterData.data.attributes.title?.trim() || '';
 
-    // 2. Si tenemos el mangaId, consultamos el título y el autor en MangaDex
+    // 2. Si tenemos el mangaId, consultamos el título y el autor en MangaDex (con reintento)
     let mangaTitle = 'Obra sin título';
     let authorName = 'Autor desconocido';
 
     if (mangaId) {
       try {
-        const mangaRes = await fetch(
+        const mangaRes = await fetchWithRetry(
           `https://api.mangadex.org/manga/${mangaId}?includes[]=author`,
-          { headers }
+          headers,
+          0
         );
         if (mangaRes.ok) {
           const mangaJson: MangaDexMangaResponse = await mangaRes.json();
@@ -142,7 +174,7 @@ export async function GET(
       volume: chapterData.data.attributes.volume || '0',
     });
   } catch (error) {
-    console.error('Rem AI - Error crítico en el lector:', error);
+    console.error('MangasRem - Error crítico en el lector:', error);
     return NextResponse.json(
       { error: 'Error interno del servidor' },
       { status: 500 }

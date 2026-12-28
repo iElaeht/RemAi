@@ -11,11 +11,11 @@ type SettingsSectionId =
   | "danger";
 
 const SECTION_TITLES: Record<SettingsSectionId, string> = {
-  account: "Información de cuenta · Configuración · RemAi",
-  security: "Correo electrónico · Configuración · RemAi",
-  password: "Contraseña · Configuración · RemAi",
-  sessions: "Gestionar dispositivos · Configuración · RemAi",
-  danger: "Eliminar cuenta · Configuración · RemAi",
+  account: "Información de cuenta · Configuración · MangasRem",
+  security: "Correo electrónico · Configuración · MangasRem",
+  password: "Contraseña · Configuración · MangasRem",
+  sessions: "Gestionar dispositivos · Configuración · MangasRem",
+  danger: "Eliminar cuenta · Configuración · MangasRem",
 };
 
 const SECTION_MAP: Record<string, SettingsSectionId> = {
@@ -35,10 +35,10 @@ export async function generateMetadata({
 }: { params: Promise<{ section: string }> }): Promise<Metadata> {
   const { section } = await params;
   const resolved = SECTION_MAP[section];
-  const title = resolved ? SECTION_TITLES[resolved] : "Configuración · RemAi";
+  const title = resolved ? SECTION_TITLES[resolved] : "Configuración · MangasRem";
   return {
     title,
-    description: "Configura tu cuenta de RemAi",
+    description: "Configura tu cuenta de MangasRem",
   };
 }
 

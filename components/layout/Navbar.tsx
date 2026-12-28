@@ -671,7 +671,7 @@ export default function Navbar() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Repositorio en GitHub de RemAi"
-            title="GitHub · RemAi"
+            title="GitHub · MangasRem"
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-300/80 transition-colors duration-150 hover:text-[#B1E5F2]"
           >
             <FaGithub size={17} aria-hidden="true" />
@@ -924,7 +924,7 @@ export default function Navbar() {
               onClick={closeAllMenus}
             >
               <FaGithub size={17} className="shrink-0" aria-hidden="true" />
-              <span>GitHub · RemAi</span>
+              <span>GitHub · MangasRem</span>
             </a>
 
             <a

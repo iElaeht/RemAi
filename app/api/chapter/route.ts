@@ -107,7 +107,7 @@ export async function GET(request: Request) {
     });
 
     if (!res.ok) {
-      console.error(`Rem AI - Error en MangaDex: ${res.status}`);
+      console.error(`MangasRem - Error en MangaDex: ${res.status}`);
       return NextResponse.json(
         { error: "Error al conectar con MangaDex" },
         { status: res.status },
@@ -156,7 +156,7 @@ export async function GET(request: Request) {
       total: Number.isFinite(Number(data?.total)) ? Number(data.total) : 0,
     });
   } catch (error) {
-    console.error("Rem AI - Error crítico en api/chapter:", error);
+    console.error("MangasRem - Error crítico en api/chapter:", error);
     return NextResponse.json(
       { error: "Fallo interno al procesar capítulos" },
       { status: 500 },

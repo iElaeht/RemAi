@@ -12,8 +12,8 @@ export async function generateMetadata({
 }: EditProfilePageProps): Promise<Metadata> {
   const { username } = await params;
   return {
-    title: `Editar perfil · ${username} · RemAi`,
-    description: "Edita tu perfil de RemAi",
+    title: `Editar perfil · ${username} · MangasRem`,
+    description: "Edita tu perfil de MangasRem",
   };
 }
 
