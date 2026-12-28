@@ -626,14 +626,26 @@ export default function Navbar() {
               </div>
             )}
 
-            <Link
-              href="/feedback"
-              onClick={closeAllMenus}
-              className={navItemClass(isActive("/feedback"))}
-            >
-              <MessageSquareCode size={15} />
-              <span>Reportes</span>
-            </Link>
+            {isSignedIn ? (
+              <Link
+                href="/feedback"
+                onClick={closeAllMenus}
+                className={navItemClass(isActive("/feedback"))}
+              >
+                <MessageSquareCode size={15} />
+                <span>Reportes</span>
+              </Link>
+            ) : (
+              <div className="group/fb relative flex h-9 items-center">
+                <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap px-2.5 text-sm leading-none text-neutral-500/70">
+                  <MessageSquareCode size={15} />
+                  <span>Reportes</span>
+                </span>
+                <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden whitespace-nowrap rounded-lg border border-[#B1E5F2]/15 bg-[#05041A]/95 px-3 py-1.5 text-xs text-neutral-200 shadow-xl backdrop-blur-md group-hover/fb:flex">
+                  Inicia sesión para enviar reportes
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -885,10 +897,10 @@ export default function Navbar() {
             </div>
 
             <Link
-              href="/feedback"
+              href={isSignedIn ? "/feedback" : "/login?callbackUrl=/feedback"}
               onClick={closeAllMenus}
               className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
-                isActive("/feedback")
+                isSignedIn && isActive("/feedback")
                   ? theme.mobileActive
                   : "text-neutral-300 hover:text-[#B1E5F2]"
               }`}
