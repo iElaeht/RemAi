@@ -19,7 +19,7 @@ interface Props {
 export default function MangaSlider({
   title,
   mangas,
-  viewMoreHref = '/mangas',
+  viewMoreHref = '/biblioteca/mangas',
   maxItems = 10,
   variant = 'manga',
 }: Props) {

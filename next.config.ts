@@ -13,6 +13,21 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "25mb",
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/mangas/:path*",
+        destination: "/biblioteca/mangas/:path*",
+        permanent: true,
+      },
+      {
+        source: "/manhwas/:path*",
+        destination: "/biblioteca/manhwas/:path*",
+        permanent: true,
+      },
+    ];
+  },
+
   images: {
     remotePatterns: [
       {

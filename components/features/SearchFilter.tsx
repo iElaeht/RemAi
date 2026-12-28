@@ -52,8 +52,8 @@ export default function SearchFilter({
   }, [sortBy, setSortBy]);
 
   // Detectar si estamos en /mangas o /manhwas
-  const currentBasePath = pathname.startsWith("/manhwas") ? "/manhwas" : "/mangas";
-  const isManhwa = currentBasePath === "/manhwas";
+  const currentBasePath = pathname.startsWith("/biblioteca/manhwas") ? "/biblioteca/manhwas" : "/biblioteca/mangas";
+  const isManhwa = currentBasePath === "/biblioteca/manhwas";
   const contentTypeName = isManhwa ? "manhwa" : "manga";
 
   // Paletas de diseño exclusivas para cada sección

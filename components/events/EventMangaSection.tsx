@@ -31,8 +31,8 @@ export default async function EventMangaSection({
   const resolvedHref =
     viewMoreHref ??
     (genreTag
-      ? `/mangas?tag=${encodeURIComponent(genreTag)}`
-      : '/mangas');
+      ? `/biblioteca/mangas?tag=${encodeURIComponent(genreTag)}`
+      : '/biblioteca/mangas');
 
   return (
     <MangaSlider

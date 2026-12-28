@@ -21,7 +21,7 @@ export const READER_CONFIG: Record<ReaderMediaType, ReaderMediaConfig> = {
   manga: {
     mediaType: "manga",
     watchBasePath: "/watch/manga",
-    catalogPath: "/mangas",
+    catalogPath: "/biblioteca/mangas",
     detailBasePath: "/details/manga",
     langStorageKey: "manga_lang",
     modeStorageKey: "manga_reading_mode",
@@ -36,7 +36,7 @@ export const READER_CONFIG: Record<ReaderMediaType, ReaderMediaConfig> = {
   manhwa: {
     mediaType: "manhwa",
     watchBasePath: "/watch/manhwa",
-    catalogPath: "/manhwas",
+    catalogPath: "/biblioteca/manhwas",
     detailBasePath: "/details/manhwa",
     langStorageKey: "manhwa_lang",
     modeStorageKey: "manhwa_reading_mode",

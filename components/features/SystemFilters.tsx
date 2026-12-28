@@ -85,7 +85,10 @@ interface SystemFiltersProps {
 
 export default function SystemFilters({ sortBy, setSortBy, status, setStatus, onFilterChange }: SystemFiltersProps) {
   const pathname = usePathname();
-  const isManhwa = pathname.startsWith("/manhwas");
+  const isManhwa =
+    pathname.startsWith("/biblioteca/manhwas") ||
+    pathname.startsWith("/manhwas") ||
+    pathname.startsWith("/watch/manhwa");
 
   // Configuración de temas visuales dinámicos adaptados al entorno
   const theme = isManhwa

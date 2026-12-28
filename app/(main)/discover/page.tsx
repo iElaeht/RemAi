@@ -12,12 +12,12 @@ const FEATURED_SECTIONS = [
   {
     title: 'Recientes Populares',
     feedType: 'latest' as const,
-    viewMoreHref: '/mangas?sort=popular',
+    viewMoreHref: '/biblioteca/mangas?sort=popular',
   },
   {
     title: 'Recomendaciones',
     feedType: 'recommended' as const,
-    viewMoreHref: '/mangas?sort=rating',
+    viewMoreHref: '/biblioteca/mangas?sort=rating',
   },
 ];
 

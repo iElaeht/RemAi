@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import LibraryContent from "@/components/biblioteca/LibraryContent";
 
 export const metadata: Metadata = {
-  title: "Biblioteca de Mangas | RemAi",
+    title: "Biblioteca de Mangas | MangasRem",
   description:
     "Explora el catálogo completo de mangas japoneses con filtros por género, estado, orden y clasificación de contenido.",
 };

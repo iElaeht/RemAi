@@ -48,7 +48,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Seinen · Dark Fantasy",
     summary: "Tinta densa, duelos implacables y una travesía marcada por el destino.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/157897l.jpg",
-    href: "/mangas",
+    href: "/biblioteca/mangas",
   },
   {
     id: "vagabond-ref",
@@ -56,7 +56,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Seinen · Histórico",
     summary: "El camino de Musashi entre el pincel, la espada y el silencio.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/259070l.jpg",
-    href: "/mangas",
+    href: "/biblioteca/mangas",
   },
   {
     id: "monster-ref",
@@ -64,7 +64,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Thriller · Psicológico",
     summary: "Un cirujano persigue la sombra moral de una decisión pasada.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/258224l.jpg",
-    href: "/mangas",
+    href: "/biblioteca/mangas",
   },
   {
     id: "vinland-saga-ref",
@@ -72,7 +72,7 @@ const FALLBACK_MANGAS: ShowcaseTitle[] = [
     tag: "Aventura · Drama",
     summary: "De las costas heladas a la búsqueda de una tierra sin cadenas.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/2/188925l.jpg",
-    href: "/mangas",
+    href: "/biblioteca/mangas",
   },
 ];
 
@@ -83,7 +83,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Acción · Fantasía",
     summary: "Un cazador de rango más bajo despierta un sistema sin límites.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/222295l.jpg",
-    href: "/manhwas",
+    href: "/biblioteca/manhwas",
   },
   {
     id: "omniscient-reader-ref",
@@ -91,7 +91,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Fantasía · Drama",
     summary: "El único lector que conoce el final de una novela convertida en mundo.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/3/246148l.jpg",
-    href: "/manhwas",
+    href: "/biblioteca/manhwas",
   },
   {
     id: "tower-of-god-ref",
@@ -99,7 +99,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Aventura · Misterio",
     summary: "Ascender cada piso exige alianzas frágiles y pruebas mortales.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/1/195515l.jpg",
-    href: "/manhwas",
+    href: "/biblioteca/manhwas",
   },
   {
     id: "tbate-ref",
@@ -107,7 +107,7 @@ const FALLBACK_MANHWAS: ShowcaseTitle[] = [
     tag: "Isekai · Acción",
     summary: "Una segunda vida con memoria intacta en un continente mágico.",
     coverUrl: "https://cdn.myanimelist.net/images/manga/2/253057l.jpg",
-    href: "/manhwas",
+    href: "/biblioteca/manhwas",
   },
 ];
 
@@ -192,7 +192,7 @@ async function fetchAniListByFormat(
     const items = json.data?.Page?.media;
     if (!Array.isArray(items) || items.length === 0) return fallback;
 
-    const baseHref = format === "MANGA" ? "/mangas" : "/manhwas";
+    const baseHref = format === "MANGA" ? "/biblioteca/mangas" : "/biblioteca/manhwas";
 
     return items.map((media, index) => {
       const title =
