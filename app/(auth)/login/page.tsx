@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { isSafeCallbackUrl } from "@/lib/auth/safeRedirect";
 
 const EYE_OPEN = (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -48,12 +49,53 @@ export default function LoginPage() {
   } | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [lockCountdown, setLockCountdown] = useState(0);
+  const redirectRef = useRef(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
       setPlaceholderIndex((prev) => (prev + 1) % PLACEHOLDERS.length);
     }, 3000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    async function guardAuthenticatedRedirect() {
+      if (redirectRef.current) return;
+
+      try {
+        const res = await fetch("/api/auth/me", {
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+        });
+
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (active && data.authenticated && !redirectRef.current) {
+          redirectRef.current = true;
+          const callbackUrl = new URLSearchParams(
+            window.location.search,
+          ).get("callbackUrl");
+          const target = isSafeCallbackUrl(callbackUrl)
+            ? (callbackUrl ?? "/discover")
+            : "/discover";
+          window.location.href = target;
+        }
+      } catch {
+        // Ignorar errores de red en el guard; el formulario sigue disponible
+      }
+    }
+
+    guardAuthenticatedRedirect();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   const pickDomain = useCallback(

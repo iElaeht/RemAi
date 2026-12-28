@@ -7,6 +7,7 @@ const isPublicRoute = createRouteMatcher([
   "/login",
   "/register",
   "/forgot-password",
+  "/forgot-password/(.*)",
   "/discover",
   "/biblioteca",
   "/biblioteca/(.*)",
@@ -26,6 +27,14 @@ const isPublicRoute = createRouteMatcher([
   "/settings/(.*)",
 ]);
 
+// Rutas de auth donde un usuario con sesión activa debe ser redirigido
+const isSessionRoute = createRouteMatcher([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/forgot-password/(.*)",
+]);
+
 // Rutas que requieren rol de staff o superior
 const isStaffRoute = createRouteMatcher([
   "/ControlPanel/(.*)",
@@ -40,7 +49,7 @@ export default async function middleware(request: Request) {
   const url = new URL(request.url);
   const pathname = url.pathname;
 
-  // Verificar sesión local desde cookie
+  // Verificar sesión local desde cookie (solo presencia, sin validación criptográfica en Edge)
   const sessionCookie = request.headers.get("cookie") || "";
   const hasSession = sessionCookie.includes("remai_session=");
 
@@ -57,6 +66,14 @@ export default async function middleware(request: Request) {
   // Si no es ruta pública y no tiene sesión, redirigir a login
   if (!isPublicRoute(request) && !hasSession) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  // Señal ligera para páginas de auth: si hay sesión activa, exponer header
+  // para que el cliente decida la redirección sin bucles ni validación Edge de token.
+  if (isSessionRoute(request) && hasSession) {
+    const response = NextResponse.next();
+    response.headers.set("x-has-session", "1");
+    return response;
   }
 
   return NextResponse.next();

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { TokenModal } from "@/components/auth/TokenModal";
+import { isSafeCallbackUrl } from "@/lib/auth/safeRedirect";
 
 const EYE_OPEN = (
   <svg
@@ -216,6 +217,7 @@ function RegisterSuccessModal() {
 type Step = "form" | "otp" | "done";
 
 export default function RegisterPage() {
+  const redirectRef = useRef(false);
   const [step, setStep] = useState<Step>("form");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -246,6 +248,46 @@ export default function RegisterPage() {
   const allChecksMet = checks.length && checks.uppercase && checks.digit;
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const { typoSuggestion, domainSuggestions } = getDomainHelpers(email);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    async function guardAuthenticatedRedirect() {
+      if (redirectRef.current) return;
+
+      try {
+        const res = await fetch("/api/auth/me", {
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+        });
+
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (active && data.authenticated && !redirectRef.current) {
+          redirectRef.current = true;
+          const callbackUrl = new URLSearchParams(
+            window.location.search,
+          ).get("callbackUrl");
+          const target = isSafeCallbackUrl(callbackUrl)
+            ? (callbackUrl ?? "/discover")
+            : "/discover";
+          window.location.href = target;
+        }
+      } catch {
+        // Ignorar errores de red en el guard; el formulario sigue disponible
+      }
+    }
+
+    guardAuthenticatedRedirect();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
 
   const showPasswordAccordion = passwordFocused || password.length > 0;
   const showConfirmAccordion =

@@ -69,8 +69,13 @@ async function fetchAuthUser(signal?: AbortSignal): Promise<{
   };
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+export function AuthProvider({
+  children,
+  initialAuthenticated = false,
+}: { children: ReactNode; initialAuthenticated?: boolean }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    initialAuthenticated,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
 
