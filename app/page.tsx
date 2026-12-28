@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   User,
   Compass,
@@ -12,10 +12,15 @@ import {
   ArrowUpRight,
   BookOpen,
   Smartphone,
-  Bookmark,
+  Library,
+  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import Footer from "@/components/layout/Footer";
+import UserProfileMenu, {
+  FreezeGif,
+  isSafeMediaUrl,
+} from "@/components/profile/UserProfileMenu";
 
 interface ShowcaseTitle {
   id: string;
@@ -24,6 +29,16 @@ interface ShowcaseTitle {
   summary: string;
   coverUrl: string;
   href: string;
+}
+
+interface AuthUserWithMedia {
+  email?: string;
+  username?: string | null;
+  role?: string;
+  isEmailVerified?: boolean;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  bannerColor?: string | null;
 }
 
 const FALLBACK_MANGAS: ShowcaseTitle[] = [
@@ -307,10 +322,26 @@ function ShowcaseGrid({
 }
 
 export default function HomePage() {
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { isAuthenticated, isLoading, user, signOut } = useAuth();
+  const typedUser = user as AuthUserWithMedia | null;
+
   const [isScrolled, setIsScrolled] = useState(false);
   const [mangas, setMangas] = useState<ShowcaseTitle[]>(FALLBACK_MANGAS);
   const [manhwas, setManhwas] = useState<ShowcaseTitle[]>(FALLBACK_MANHWAS);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isAvatarHovered, setIsAvatarHovered] = useState(false);
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const profileBtnRef = useRef<HTMLButtonElement>(null);
+
+  const customAvatarUrl = isSafeMediaUrl(typedUser?.avatarUrl);
+  const customBannerUrl = isSafeMediaUrl(typedUser?.bannerUrl);
+  const showAvatarImage =
+    Boolean(customAvatarUrl) && brokenAvatarSrc !== customAvatarUrl;
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 24);
@@ -336,14 +367,38 @@ export default function HomePage() {
     };
   }, []);
 
-  const displayName = user?.username?.trim() || "Mi perfil";
-  const profileHref = user?.username
-    ? `/profile/${encodeURIComponent(user.username)}`
-    : "/settings/account";
+  useEffect(() => {
+    if (!isProfileMenuOpen) return;
+
+    const syncPosition = () => {
+      const btn = profileBtnRef.current;
+      if (!btn) return;
+      const width = Math.min(356, Math.max(220, window.innerWidth - 32));
+      const rect = btn.getBoundingClientRect();
+      const left = Math.min(
+        Math.max(16, rect.right - width),
+        window.innerWidth - width - 16,
+      );
+      setMenuPosition({
+        top: Math.round(rect.bottom + 10),
+        left: Math.round(left),
+      });
+    };
+
+    syncPosition();
+    window.addEventListener("resize", syncPosition);
+    window.addEventListener("scroll", syncPosition, { passive: true });
+    return () => {
+      window.removeEventListener("resize", syncPosition);
+      window.removeEventListener("scroll", syncPosition);
+    };
+  }, [isProfileMenuOpen]);
+
+  const displayName = typedUser?.username?.trim() || "Mi perfil";
 
   return (
     <div className="min-h-screen bg-[#07090f] text-neutral-50">
-      {/* Navbar minimalista con acceso inteligente según sesión */}
+      {/* Navbar inteligente con navegación agrupada y avatar protagonista */}
       <motion.nav
         aria-label="Navegación principal"
         className="fixed top-0 z-50 flex h-14 w-full items-center justify-between px-4 transition-colors duration-300 sm:h-16 sm:px-8 md:h-20 md:px-14 lg:px-20"
@@ -361,56 +416,120 @@ export default function HomePage() {
           Mangas<span className="text-rose-400">Rem</span>
         </Link>
 
-        {isLoading ? (
-          <div
-            aria-hidden="true"
-            className="h-8 w-24 animate-pulse rounded-full bg-white/10"
-          />
-        ) : isAuthenticated ? (
-          <div className="flex items-center gap-2 sm:gap-4">
-            <Link
-              href="/favorites"
-              className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:text-white md:inline-flex"
-            >
-              <Bookmark size={14} className="text-rose-400" />
-              <span>Favoritos</span>
-            </Link>
-            <Link
-              href={profileHref}
-              className="hidden items-center gap-1.5 text-sm font-medium text-neutral-300 transition-colors hover:text-white sm:inline-flex"
-            >
-              <User size={16} className="text-rose-400" />
-              <span className="max-w-[130px] truncate">{displayName}</span>
-            </Link>
+        <div className="flex items-center gap-3 sm:gap-5">
+          {/* Grupo de navegación pública */}
+          <div className="hidden items-center gap-1 sm:flex">
             <Link
               href="/discover"
-              className="group inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-100 transition-all hover:border-rose-400/60 hover:bg-rose-500/25 sm:px-3.5 sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-neutral-200 transition-colors hover:bg-white/10 hover:text-white"
             >
-              <Compass
+              <Compass size={15} className="text-rose-400" />
+              <span>Descubrir</span>
+            </Link>
+            <Link
+              href="/biblioteca/mangas"
+              className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-neutral-200 transition-colors hover:bg-white/10 hover:text-white md:inline-flex"
+            >
+              <Library size={15} className="text-rose-400" />
+              <span>Biblioteca</span>
+            </Link>
+          </div>
+
+          {/* Divisor sutil entre navegación y cuenta */}
+          <span
+            aria-hidden="true"
+            className="hidden h-5 w-px bg-white/15 sm:block"
+          />
+
+          {/* Bloque de cuenta */}
+          {isLoading ? (
+            <div
+              aria-hidden="true"
+              className="h-9 w-28 animate-pulse rounded-full bg-white/10"
+            />
+          ) : isAuthenticated ? (
+            <button
+              ref={profileBtnRef}
+              type="button"
+              aria-label="Abrir menú de perfil"
+              aria-expanded={isProfileMenuOpen}
+              onMouseEnter={() => setIsAvatarHovered(true)}
+              onMouseLeave={() => setIsAvatarHovered(false)}
+              onFocus={() => setIsAvatarHovered(true)}
+              onBlur={() => setIsAvatarHovered(false)}
+              onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+              className="group inline-flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-sm font-medium text-neutral-100 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
+              {showAvatarImage && customAvatarUrl ? (
+                <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full ring-2 ring-white/15 transition-all group-hover:ring-rose-400/50 sm:h-10 sm:w-10">
+                  <FreezeGif
+                    src={customAvatarUrl}
+                    alt={displayName}
+                    active={isAvatarHovered || isProfileMenuOpen}
+                    onError={() => setBrokenAvatarSrc(customAvatarUrl)}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ) : (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 ring-2 ring-white/15 transition-all group-hover:ring-rose-400/50 sm:h-10 sm:w-10">
+                  <User size={18} className="text-neutral-200" />
+                </span>
+              )}
+              <span className="hidden max-w-[140px] truncate sm:inline">
+                {displayName}
+              </span>
+              <ChevronDown
                 size={15}
-                className="text-rose-300 transition-transform duration-200 group-hover:rotate-45"
+                className={`text-neutral-400 transition-transform duration-200 group-hover:text-white ${
+                  isProfileMenuOpen ? "rotate-180 text-white" : ""
+                }`}
               />
-              <span>Explorar</span>
-            </Link>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-white/10 hover:text-white sm:text-sm"
-            >
-              <User size={16} className="text-rose-400" />
-              <span>Ingresar</span>
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex items-center rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-400 sm:text-sm"
-            >
-              Registrarse
-            </Link>
-          </div>
-        )}
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-white/10 hover:text-white sm:text-sm"
+              >
+                <User size={15} className="text-rose-400" />
+                <span>Login</span>
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex items-center rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-400 sm:text-sm"
+              >
+                Register
+              </Link>
+            </div>
+          )}
+        </div>
       </motion.nav>
+
+      {isAuthenticated && typedUser && (
+        <UserProfileMenu
+          isOpen={isProfileMenuOpen}
+          onClose={() => setIsProfileMenuOpen(false)}
+          triggerRef={profileBtnRef}
+          anchorStyle={
+            menuPosition
+              ? { top: `${menuPosition.top}px`, left: `${menuPosition.left}px` }
+              : undefined
+          }
+          user={{
+            username: typedUser.username ?? "",
+            email: typedUser.email ?? "",
+            role: typedUser.role ?? "USER",
+            isEmailVerified: typedUser.isEmailVerified ?? false,
+            avatarUrl: customAvatarUrl,
+            bannerUrl: customBannerUrl,
+            bannerColor: typedUser.bannerColor ?? null,
+          }}
+          onSignOut={async () => {
+            await signOut();
+            setIsProfileMenuOpen(false);
+          }}
+        />
+      )}
 
       {/* Hero responsivo para mobile, tablet y desktop */}
       <header className="relative flex min-h-[70svh] items-end overflow-hidden px-4 pb-10 pt-24 sm:min-h-[80svh] sm:px-8 sm:pb-16 sm:pt-28 md:min-h-[86vh] md:px-14 md:pb-20 lg:px-20 lg:pb-24">
@@ -434,7 +553,7 @@ export default function HomePage() {
           className="relative z-10 w-full max-w-3xl space-y-4 sm:space-y-6"
         >
           <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-rose-300/90 sm:text-xs">
-            Archivo editorial · RemAi
+            Archivo editorial · MangasRem
           </p>
           <h1 className="text-3xl font-extrabold leading-[1.02] tracking-tight text-white sm:text-6xl md:text-7xl lg:text-8xl">
             Historias que se quedan en la{" "}
@@ -452,23 +571,14 @@ export default function HomePage() {
                 className="h-12 w-full animate-pulse rounded-full bg-white/10 sm:w-48"
               />
             ) : isAuthenticated ? (
-              <>
-                <Link
-                  href="/discover"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-3.5 sm:text-base"
-                >
-                  <Compass size={18} />
-                  <span>Ir a Discover</span>
-                  <ArrowUpRight size={18} />
-                </Link>
-                <Link
-                  href="/favorites"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-neutral-100 transition-colors hover:border-white/30 hover:bg-white/10 sm:w-auto sm:px-6 sm:py-3.5 sm:text-base"
-                >
-                  <Bookmark size={17} className="text-rose-300" />
-                  <span>Mis favoritos</span>
-                </Link>
-              </>
+              <Link
+                href="/discover"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition-all hover:bg-rose-400 sm:w-auto sm:px-8 sm:py-3.5 sm:text-base"
+              >
+                <Compass size={18} />
+                <span>Ir a Descubrir</span>
+                <ArrowUpRight size={18} />
+              </Link>
             ) : (
               <>
                 <Link

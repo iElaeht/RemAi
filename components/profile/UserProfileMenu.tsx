@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { User, LogOut, Settings } from "lucide-react";
 
@@ -22,7 +22,7 @@ interface UserProfileMenuProps {
   anchorStyle?: React.CSSProperties;
 }
 
-function isSafeMediaUrl(url?: string | null): string | null {
+export function isSafeMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
@@ -128,7 +128,6 @@ export function FreezeGif({ src, alt, active, className, onError }: FreezeGifPro
   }
 
   const showAnimated = active || !frameReady;
-
   const renderFallback = canvasFailed && animated;
 
   return (
@@ -177,8 +176,6 @@ export default function UserProfileMenu({
 
   const [mediaVersion, setMediaVersion] = useState(0);
 
-  // Incrementar versión cuando cambia avatar/banner para forzar cache-busting
-  // (uploadMediaAction sobrescribe la misma ruta, la URL no cambia)
   useEffect(() => {
     setMediaVersion((prev) => prev + 1);
   }, [user.avatarUrl, user.bannerUrl]);
@@ -291,7 +288,6 @@ export default function UserProfileMenu({
           : "pointer-events-none -translate-y-2 scale-[0.97] opacity-0"
       }`}
     >
-      {/* Cabecera tipo cartel con banner/GIF congelado en reposo */}
       <div
         className="relative h-28 w-full shrink-0 overflow-hidden rounded-t-2xl border-b border-white/5 sm:h-32"
         style={{
@@ -311,7 +307,6 @@ export default function UserProfileMenu({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-[#0d111a] to-transparent" />
       </div>
 
-      {/* Fila de avatar superpuesta */}
       <div className="relative z-20 px-4 sm:px-5">
         <div className="-mt-9 mb-3.5 flex items-end gap-3 sm:-mt-10 sm:gap-3.5">
           <div className="relative shrink-0">
@@ -340,7 +335,6 @@ export default function UserProfileMenu({
         </div>
       </div>
 
-      {/* Cuerpo de acciones */}
       <div className="max-h-[calc(100dvh-16rem)] overflow-y-auto px-4 pb-4 sm:px-5">
         <div className="mb-3 flex items-center justify-between rounded-xl border border-white/5 bg-[#121722] px-3 py-2">
           <span className="text-[10px] uppercase tracking-wider text-neutral-500">

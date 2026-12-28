@@ -165,7 +165,6 @@ export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isMobileLibraryOpen, setIsMobileLibraryOpen] = useState(false);
-  const [favoritesMobileMsg, setFavoritesMobileMsg] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isAvatarHovered, setIsAvatarHovered] = useState(false);
   const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
@@ -187,7 +186,6 @@ export default function Navbar() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const libraryCloseTimerRef = useRef<number | null>(null);
-  const favoritesTimeoutRef = useRef<number | null>(null);
 
   const { isAuthenticated, isLoading, user, signOut } = useAuth();
   const typedUser = user as AuthUserWithMedia | null;
@@ -311,9 +309,6 @@ export default function Navbar() {
 
   useEffect(() => {
     return () => {
-      if (favoritesTimeoutRef.current !== null) {
-        window.clearTimeout(favoritesTimeoutRef.current);
-      }
       if (libraryCloseTimerRef.current !== null) {
         window.clearTimeout(libraryCloseTimerRef.current);
       }
@@ -451,17 +446,10 @@ export default function Navbar() {
 
   const handleMobileFavoritesClick = (e: React.MouseEvent) => {
     if (!isSignedIn) {
-      e.preventDefault();
-      setFavoritesMobileMsg(true);
-      if (favoritesTimeoutRef.current !== null) {
-        window.clearTimeout(favoritesTimeoutRef.current);
-      }
-      favoritesTimeoutRef.current = window.setTimeout(() => {
-        setFavoritesMobileMsg(false);
-      }, 3500);
-    } else {
-      closeAllMenus();
+      // Redirigir a login con callbackUrl para volver a Favoritos tras autenticar
+      return;
     }
+    closeAllMenus();
   };
 
   const renderProfileTrigger = (compact = false) => {
@@ -881,7 +869,7 @@ export default function Navbar() {
 
             <div className="flex flex-col gap-1">
               <Link
-                href={isSignedIn ? "/favorites" : "/login"}
+                href={isSignedIn ? "/favorites" : "/login?callbackUrl=/favorites"}
                 onClick={handleMobileFavoritesClick}
                 className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
                   !isSignedIn
@@ -894,11 +882,6 @@ export default function Navbar() {
                 <Bookmark size={17} />
                 <span>Favoritos</span>
               </Link>
-              {favoritesMobileMsg && (
-                <span className="pl-7 text-xs text-amber-400/90">
-                  Inicia sesión para ver tus favoritos
-                </span>
-              )}
             </div>
 
             <Link
