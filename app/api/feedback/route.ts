@@ -9,6 +9,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    if (!session.isEmailVerified) {
+      return NextResponse.json(
+        { error: "Debes verificar tu correo antes de enviar reportes" },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
     const { type, subject, description } = body;
 

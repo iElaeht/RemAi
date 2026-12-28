@@ -12,6 +12,7 @@ import {
   Check,
   X,
   ShieldAlert,
+  Lock,
 } from "lucide-react";
 
 export interface DangerZoneSectionProps {
@@ -20,6 +21,7 @@ export interface DangerZoneSectionProps {
     email?: string;
     isEmailVerified?: boolean;
   };
+  isEmailVerified?: boolean;
   accountUsername?: string;
   onConfirmAccountDeletion?: (payload: {
     currentPassword: string;
@@ -132,6 +134,7 @@ function AutoDismissNotice({
 
 export function DangerZoneSection({
   userData,
+  isEmailVerified,
   accountUsername,
   onConfirmAccountDeletion,
   onSignOut,
@@ -291,10 +294,18 @@ export function DangerZoneSection({
                 </div>
               </div>
 
-              <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-xs font-medium text-rose-300">
-                <AlertTriangle size={12} />
-                <span>Irreversible</span>
-              </span>
+              {!isEmailVerified && (
+                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-amber-400/12 px-2.5 py-0.5 text-xs font-medium text-amber-200">
+                  <Lock size={12} />
+                  <span>Verifica tu correo para eliminar tu cuenta</span>
+                </span>
+              )}
+              {isEmailVerified && (
+                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-xs font-medium text-rose-300">
+                  <AlertTriangle size={12} />
+                  <span>Irreversible</span>
+                </span>
+              )}
 
               <div className="mt-4 space-y-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-3 py-2.5 text-xs leading-relaxed text-rose-100/85">
                 <p>
@@ -379,18 +390,25 @@ export function DangerZoneSection({
                     .
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={!hasUsername}
-                  onClick={() => {
-                    clearNotice();
-                    setStep("credentials");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-5 py-2.5 text-sm font-semibold text-rose-100 transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span>Iniciar eliminación</span>
-                  <ArrowRight size={15} />
-                </button>
+                {!isEmailVerified ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-300/40 bg-amber-400/[0.08] px-5 py-2.5 text-sm font-medium text-amber-200 cursor-default">
+                    <Lock size={15} className="shrink-0" />
+                    <span>Verifica tu correo para eliminar tu cuenta</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!hasUsername}
+                    onClick={() => {
+                      clearNotice();
+                      setStep("credentials");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-5 py-2.5 text-sm font-semibold text-rose-100 transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span>Iniciar eliminación</span>
+                    <ArrowRight size={15} />
+                  </button>
+                )}
               </div>
             )}
 

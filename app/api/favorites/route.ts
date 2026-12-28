@@ -13,6 +13,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    if (!session.isEmailVerified) {
+      return NextResponse.json(
+        { error: "Debes verificar tu correo antes de usar favoritos" },
+        { status: 403 },
+      );
+    }
+
     const body = (await req.json().catch(() => null)) as {
       mangaId?: unknown;
       title?: unknown;

@@ -190,6 +190,7 @@ export default function Navbar() {
   const { isAuthenticated, isLoading, user, signOut } = useAuth();
   const typedUser = user as AuthUserWithMedia | null;
   const isSignedIn = isAuthenticated;
+  const isEmailVerified = typedUser?.isEmailVerified ?? false;
   const isLoaded = !isLoading;
 
   const customAvatarUrl = isSafeMediaUrl(typedUser?.avatarUrl);
@@ -606,14 +607,26 @@ export default function Navbar() {
             </div>
 
             {isSignedIn ? (
-              <Link
-                href="/favorites"
-                onClick={closeAllMenus}
-                className={navItemClass(isActive("/favorites"))}
-              >
-                <Bookmark size={15} />
-                <span>Favoritos</span>
-              </Link>
+              !isEmailVerified ? (
+                <div className="group/fav relative flex h-9 items-center">
+                  <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap px-2.5 text-sm leading-none text-neutral-500/70">
+                    <Bookmark size={15} />
+                    <span>Favoritos</span>
+                  </span>
+                  <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden whitespace-nowrap rounded-lg border border-[#B1E5F2]/15 bg-[#05041A]/95 px-3 py-1.5 text-xs text-neutral-200 shadow-xl backdrop-blur-md group-hover/fav:flex">
+                    Verifica tu correo para ver tus favoritos
+                  </div>
+                </div>
+              ) : (
+                <Link
+                  href="/favorites"
+                  onClick={closeAllMenus}
+                  className={navItemClass(isActive("/favorites"))}
+                >
+                  <Bookmark size={15} />
+                  <span>Favoritos</span>
+                </Link>
+              )
             ) : (
               <div className="group/fav relative flex h-9 items-center">
                 <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap px-2.5 text-sm leading-none text-neutral-500/70">
@@ -627,14 +640,26 @@ export default function Navbar() {
             )}
 
             {isSignedIn ? (
-              <Link
-                href="/feedback"
-                onClick={closeAllMenus}
-                className={navItemClass(isActive("/feedback"))}
-              >
-                <MessageSquareCode size={15} />
-                <span>Reportes</span>
-              </Link>
+              !isEmailVerified ? (
+                <div className="group/fb relative flex h-9 items-center">
+                  <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap px-2.5 text-sm leading-none text-neutral-500/70">
+                    <MessageSquareCode size={15} />
+                    <span>Reportes</span>
+                  </span>
+                  <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden whitespace-nowrap rounded-lg border border-[#B1E5F2]/15 bg-[#05041A]/95 px-3 py-1.5 text-xs text-neutral-200 shadow-xl backdrop-blur-md group-hover/fb:flex">
+                    Verifica tu correo para enviar reportes
+                  </div>
+                </div>
+              ) : (
+                <Link
+                  href="/feedback"
+                  onClick={closeAllMenus}
+                  className={navItemClass(isActive("/feedback"))}
+                >
+                  <MessageSquareCode size={15} />
+                  <span>Reportes</span>
+                </Link>
+              )
             ) : (
               <div className="group/fb relative flex h-9 items-center">
                 <span className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap px-2.5 text-sm leading-none text-neutral-500/70">
@@ -881,10 +906,16 @@ export default function Navbar() {
 
             <div className="flex flex-col gap-1">
               <Link
-                href={isSignedIn ? "/favorites" : "/login?callbackUrl=/favorites"}
+                href={
+                  !isSignedIn
+                    ? "/login?callbackUrl=/favorites"
+                    : !isEmailVerified
+                      ? "/settings/account?unverified=favorites"
+                      : "/favorites"
+                }
                 onClick={handleMobileFavoritesClick}
                 className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
-                  !isSignedIn
+                  !isSignedIn || !isEmailVerified
                     ? "cursor-not-allowed text-neutral-500/70"
                     : isActive("/favorites")
                       ? theme.mobileActive
@@ -897,12 +928,20 @@ export default function Navbar() {
             </div>
 
             <Link
-              href={isSignedIn ? "/feedback" : "/login?callbackUrl=/feedback"}
+              href={
+                !isSignedIn
+                  ? "/login?callbackUrl=/feedback"
+                  : !isEmailVerified
+                    ? "/settings/account?unverified=feedback"
+                    : "/feedback"
+              }
               onClick={closeAllMenus}
               className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors ${
-                isSignedIn && isActive("/feedback")
-                  ? theme.mobileActive
-                  : "text-neutral-300 hover:text-[#B1E5F2]"
+                (!isSignedIn || !isEmailVerified)
+                  ? "cursor-not-allowed text-neutral-500/70"
+                  : isActive("/feedback")
+                    ? theme.mobileActive
+                    : "text-neutral-300 hover:text-[#B1E5F2]"
               }`}
             >
               <MessageSquareCode size={17} />

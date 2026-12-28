@@ -393,20 +393,16 @@ export async function verifyRegistrationOtp({
     });
   }
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: { isEmailVerified: true },
-    }),
-    prisma.activityLog.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.activityLog.create({
       data: {
         userId: user.id,
-        action: "verify_email",
+        action: "register_verified",
         ipAddress,
         userAgent,
       },
-    }),
-  ]);
+    });
+  });
 
   return { userId: user.id, email: user.email, username: user.username };
 }
@@ -740,21 +736,9 @@ export async function authenticateUser({
     });
   }
 
-  if (!user.isEmailVerified) {
-    await prisma.activityLog.create({
-      data: {
-        userId: user.id,
-        action: "login_unverified_rejected",
-        ipAddress,
-        userAgent,
-      },
-    });
-    throw new AuthError({
-      code: "EMAIL_NOT_VERIFIED",
-      message: "Debes verificar tu correo antes de iniciar sesión",
-      status: 403,
-    });
-  }
+  // El OTP de registro ya habilita la cuenta para sesión (anti-bot).
+  // isEmailVerified se controla por separado en Settings y se respeta en
+  // las rutas protegidas (favoritos, feedback, contraseña, perfil, eliminar).
 
   await prisma.$transaction([
     prisma.user.update({

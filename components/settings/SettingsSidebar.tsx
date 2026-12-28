@@ -32,6 +32,7 @@ interface SettingsSidebarProps {
   profileHref?: string;
   isEmailVerified?: boolean;
   onSignOut?: () => Promise<void> | void;
+  onRequestVerifyEmail?: () => Promise<{ ok?: boolean; message?: string }> | void;
   className?: string;
 }
 
@@ -55,6 +56,7 @@ export default function SettingsSidebar({
   activeSessionsCount,
   isEmailVerified = true,
   onSignOut,
+  onRequestVerifyEmail,
   className = "",
 }: SettingsSidebarProps) {
   const [openGroups, setOpenGroups] = React.useState<Record<GroupKey, boolean>>({
@@ -418,10 +420,12 @@ export default function SettingsSidebar({
       </nav>
 
       {!isEmailVerified && (
-        <p className="mt-2.5 rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-100/90 lg:mt-3 lg:py-2.5">
-          Verifica tu correo para desbloquear contraseña, perfil, sesiones y
-          eliminación.
-        </p>
+        <div className="mt-2.5 rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2.5 lg:mt-3 lg:py-3">
+          <p className="text-[11px] leading-relaxed text-amber-100/90">
+            Tu correo está pendiente de verificación. Verificalo para
+            desbloquear contraseña, perfil, sesiones y eliminación de cuenta.
+          </p>
+        </div>
       )}
     </>
   );

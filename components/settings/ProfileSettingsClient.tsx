@@ -106,7 +106,7 @@ function formatDate(date: string | Date) {
 function ProfileSettingsContent({
   initialSection = "account",
 }: ProfileSettingsClientProps) {
-  const { signOut, isLoading: authLoading } = useAuth();
+  const { signOut, refreshUser, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const {
     hasUnsavedChanges,
@@ -394,6 +394,7 @@ function ProfileSettingsContent({
       setUserData((prev) =>
         prev ? { ...prev, isEmailVerified: true } : prev,
       );
+      await refreshUser();
       showNotice(data.message ?? "Cuenta verificada correctamente");
     }
 
@@ -588,6 +589,7 @@ function ProfileSettingsContent({
           profileHref={editProfileHref}
           isEmailVerified={Boolean(userData.isEmailVerified)}
           onSignOut={signOut}
+          onRequestVerifyEmail={handleRequestEmailVerificationToken}
         />
 
         <main className="min-w-0 flex-1 bg-[#121a28] px-4 py-6 sm:px-6 sm:py-8 lg:border-l lg:border-slate-800/70 lg:px-10 lg:py-9">
@@ -629,6 +631,7 @@ function ProfileSettingsContent({
                   bio: userData.bio ?? null,
                   createdAt: userData.createdAt ?? new Date(),
                 }}
+                isEmailVerified={Boolean(userData.isEmailVerified)}
                 onSaveProfile={async (payload) => {
                   const res = await fetch("/api/auth/settings/profile", {
                     method: "PATCH",
@@ -669,6 +672,7 @@ function ProfileSettingsContent({
                 onRequestPasswordToken={handleRequestPasswordToken}
                 onVerifyPasswordToken={handleVerifyPasswordToken}
                 onSaveNewPassword={handleSaveNewPassword}
+                isEmailVerified={Boolean(userData.isEmailVerified)}
               />
             )}
 
@@ -706,6 +710,7 @@ function ProfileSettingsContent({
                     message: data.message ?? data.error,
                   };
                 }}
+                isEmailVerified={Boolean(userData.isEmailVerified)}
                 onSignOut={signOut}
                 push={(url) => router.push(url)}
               />

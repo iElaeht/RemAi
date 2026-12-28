@@ -14,6 +14,7 @@ import {
   RotateCw,
   CheckCircle2,
   AlertCircle,
+  Lock,
 } from "lucide-react";
 
 export interface PasswordSectionProps {
@@ -21,6 +22,7 @@ export interface PasswordSectionProps {
     username: string;
     email: string;
   };
+  isEmailVerified?: boolean;
   onRequestPasswordToken: (payload: {
     currentPassword: string;
   }) => Promise<{ ok: boolean; message?: string }>;
@@ -152,6 +154,7 @@ function AutoDismissNotice({
 
 export default function PasswordSection({
   userData,
+  isEmailVerified,
   onRequestPasswordToken,
   onVerifyPasswordToken,
   onSaveNewPassword,
@@ -546,17 +549,24 @@ export default function PasswordSection({
                     antes de habilitar la nueva contraseña.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearNotice();
-                    setStep("password");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-amber-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-200"
-                >
-                  <span>Cambiar contraseña</span>
-                  <ArrowRight size={15} />
-                </button>
+                {!isEmailVerified ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-300/40 bg-amber-400/[0.08] px-5 py-2.5 text-sm font-medium text-amber-200 cursor-default">
+                    <Lock size={15} className="shrink-0" />
+                    <span>Verifica tu correo para cambiar la contraseña</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearNotice();
+                      setStep("password");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-amber-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-200"
+                  >
+                    <span>Cambiar contraseña</span>
+                    <ArrowRight size={15} />
+                  </button>
+                )}
               </div>
             )}
 

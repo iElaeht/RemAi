@@ -15,6 +15,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
+    if (!session.isEmailVerified) {
+      return NextResponse.json(
+        { error: "Debes verificar tu correo antes de eliminar tu cuenta" },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
     const parsed = deleteSchema.safeParse(body);
     if (!parsed.success) {

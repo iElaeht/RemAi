@@ -32,6 +32,13 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
+    if (!session.isEmailVerified) {
+      return NextResponse.json(
+        { error: "Debes verificar tu correo antes de editar tu perfil" },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json().catch(() => null);
     const parsed = profilePatchSchema.safeParse(body);
     if (!parsed.success) {

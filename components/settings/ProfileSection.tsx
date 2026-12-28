@@ -51,6 +51,7 @@ export interface ProfileUserData {
 
 interface ProfileSectionProps {
   userData: ProfileUserData;
+  isEmailVerified?: boolean;
   onProfileUpdated: (patch: Partial<ProfileUserData>, message?: string) => void;
   onSaveProfile?: (payload: {
     bio: string | null;
@@ -157,6 +158,7 @@ function isSafeMediaUrl(url: string | null): boolean {
 
 export default function ProfileSection({
   userData,
+  isEmailVerified,
   onProfileUpdated,
   onSaveProfile,
 }: ProfileSectionProps) {
@@ -582,6 +584,14 @@ export default function ProfileSection({
 
   const handleSaveDraft = React.useCallback(async (): Promise<boolean> => {
     setError(null);
+
+    if (!isEmailVerified) {
+      setError(
+        "Verifica tu correo antes de editar tu perfil. Solicita un código de verificación en la sección Correo.",
+      );
+      return false;
+    }
+
     let nextAvatarUrl = draft.avatarUrl;
     let nextBannerUrl = draft.bannerUrl;
 
