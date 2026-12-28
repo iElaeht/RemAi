@@ -174,11 +174,23 @@ export default function UserProfileMenu({
   const avatarSrc = isSafeMediaUrl(user.avatarUrl);
   const bannerSrc = isSafeMediaUrl(user.bannerUrl);
 
-  const [mediaVersion, setMediaVersion] = useState(0);
+  const mediaSignature = `${avatarSrc ?? ""}::${bannerSrc ?? ""}`;
+  const [mediaState, setMediaState] = useState<{
+    signature: string;
+    version: number;
+  }>(() => ({
+    signature: mediaSignature,
+    version: 0,
+  }));
 
-  useEffect(() => {
-    setMediaVersion((prev) => prev + 1);
-  }, [user.avatarUrl, user.bannerUrl]);
+  if (mediaState.signature !== mediaSignature) {
+    setMediaState((prev) => ({
+      signature: mediaSignature,
+      version: prev.version + 1,
+    }));
+  }
+
+  const mediaVersion = mediaState.version;
 
   const avatarSrcWithCacheBust = avatarSrc
     ? `${avatarSrc}?v=${mediaVersion}`
@@ -296,7 +308,7 @@ export default function UserProfileMenu({
       >
         {showBanner && bannerSrc && (
           <FreezeGif
-            key={bannerSrc}
+            key={bannerSrcWithCacheBust ?? bannerSrc}
             src={bannerSrcWithCacheBust ?? bannerSrc}
             alt={`Banner de ${displayName}`}
             active={isOpen && isCardHovered}
@@ -313,7 +325,7 @@ export default function UserProfileMenu({
             <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#0d111a] bg-[#141926] text-sm font-bold text-rose-200 ring-1 ring-white/15 sm:h-20 sm:w-20">
               {showAvatar && avatarSrc ? (
                 <FreezeGif
-                  key={avatarSrc}
+                  key={avatarSrcWithCacheBust ?? avatarSrc}
                   src={avatarSrcWithCacheBust ?? avatarSrc}
                   alt={displayName}
                   active={isOpen && isCardHovered}

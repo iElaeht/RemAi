@@ -114,7 +114,7 @@ export function AuthProvider({
     } finally {
       setIsAuthenticated(false);
       setUser(null);
-      window.location.href = "/login";
+      window.location.href = "/";
     }
   }, []);
 
