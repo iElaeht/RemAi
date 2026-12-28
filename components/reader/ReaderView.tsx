@@ -11,6 +11,7 @@ interface ReaderViewProps {
   pages: string[];
   baseUrl: string;
   hash: string;
+  dataSaver?: string[];
   mode: ReaderViewMode;
   mediaType?: ReaderMediaType;
   onNextChapter?: () => void;
@@ -23,6 +24,7 @@ export default function ReaderView({
   pages,
   baseUrl,
   hash,
+  dataSaver,
   mode,
   mediaType = "manga",
   onNextChapter,
@@ -49,6 +51,7 @@ export default function ReaderView({
           pages={pages}
           baseUrl={baseUrl}
           hash={hash}
+          dataSaver={dataSaver}
           scrollContainer="window"
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
@@ -58,6 +61,7 @@ export default function ReaderView({
           pages={pages}
           baseUrl={baseUrl}
           hash={hash}
+          dataSaver={dataSaver}
           accentColor={isManhwa ? "red" : "pink"}
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
@@ -69,6 +73,7 @@ export default function ReaderView({
           pages={pages}
           baseUrl={baseUrl}
           hash={hash}
+          dataSaver={dataSaver}
           onNextChapter={onNextChapter}
           onPrevChapter={onPrevChapter}
           isChromeHidden={isChromeHidden}

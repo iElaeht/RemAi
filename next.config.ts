@@ -52,7 +52,6 @@ const nextConfig: NextConfig = {
     localPatterns: [
       {
         pathname: "/api/proxy/pages",
-        search: "*",
       },
     ],
   },

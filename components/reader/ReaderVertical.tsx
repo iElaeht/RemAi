@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import Image from "next/image";
 import { getImageUrl } from "@/utils/image";
+import ResilientChapterImage from "./ResilientChapterImage";
 
 interface ReaderVerticalProps {
   pages: string[];
   baseUrl: string;
   hash: string;
+  dataSaver?: string[];
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
   scrollContainer?: "window" | "self";
@@ -26,6 +27,7 @@ export default function ReaderVertical({
   pages,
   baseUrl,
   hash,
+  dataSaver,
   onNextChapter,
   onPrevChapter,
   scrollContainer = "window",
@@ -486,6 +488,9 @@ export default function ReaderVertical({
       >
         {pages?.map((page: string, idx: number) => {
           const pageImageUrl = getImageUrl(`${baseUrl}/data/${hash}/${page}`);
+          const dataSaverUrl = dataSaver?.[idx]
+            ? getImageUrl(`${baseUrl}/data-saver/${hash}/${dataSaver[idx]}`)
+            : undefined;
           const isCurrent = idx === currentIndex;
           const isLandscape = Boolean(landscapeMap[idx]);
 
@@ -520,12 +525,12 @@ export default function ReaderVertical({
                   isCurrent ? "scale-100 opacity-100" : "scale-[0.99] opacity-90"
                 }`}
               >
-                <Image
+                <ResilientChapterImage
                   src={pageImageUrl}
                   alt={`Página ${idx + 1}`}
+                  fallbackSrc={dataSaverUrl}
                   width={900}
                   height={1350}
-                  unoptimized
                   draggable={false}
                   onLoad={(e) => {
                     const img = e.currentTarget;
@@ -605,11 +610,10 @@ export default function ReaderVertical({
             }}
             className="relative flex h-[88vh] w-[88vw] max-w-6xl items-center justify-center transition-transform duration-150 ease-out"
           >
-            <Image
+            <ResilientChapterImage
               src={zoomedPageUrl}
               alt={`Página ${activeZoomIndex + 1} ampliada`}
               fill
-              unoptimized
               draggable={false}
               className="pointer-events-none select-none object-contain drop-shadow-[0_20px_48px_rgba(0,0,0,0.85)]"
             />

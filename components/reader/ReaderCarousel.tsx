@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState, useEffect, useMemo, useCallback } from "react";
-import Image from "next/image";
 import { getImageUrl } from "@/utils/image";
+import ResilientChapterImage from "./ResilientChapterImage";
 
 interface ReaderCarouselProps {
   pages: string[];
   baseUrl: string;
   hash: string;
+  dataSaver?: string[];
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
   isChromeHidden?: boolean;
@@ -41,6 +42,7 @@ export default function ReaderCarousel({
   pages,
   baseUrl,
   hash,
+  dataSaver,
   onNextChapter,
   onPrevChapter,
   isChromeHidden = false,
@@ -428,6 +430,9 @@ export default function ReaderCarousel({
       >
         {pages?.map((page: string, idx: number) => {
           const pageImageUrl = getImageUrl(`${baseUrl}/data/${hash}/${page}`);
+          const dataSaverUrl = dataSaver?.[idx]
+            ? getImageUrl(`${baseUrl}/data-saver/${hash}/${dataSaver[idx]}`)
+            : undefined;
           const isCurrentSlide = idx + 1 === currentPage;
           const isNearCurrent = Math.abs(idx + 1 - currentPage) <= 1;
           const activeScale = isCurrentSlide ? zoomScale : 1;
@@ -519,11 +524,11 @@ export default function ReaderCarousel({
                   isNearCurrent ? "opacity-100" : "opacity-85"
                 }`}
               >
-                <Image
+                <ResilientChapterImage
                   src={pageImageUrl}
                   alt={`Página ${idx + 1}`}
+                  fallbackSrc={dataSaverUrl}
                   fill
-                  unoptimized
                   priority={idx === 0}
                   draggable={false}
                   className="pointer-events-none select-none object-contain drop-shadow-[0_16px_38px_rgba(0,0,0,0.6)]"

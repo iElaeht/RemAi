@@ -526,6 +526,7 @@ function WatchReaderContent({
           pages={data.pages}
           baseUrl={data.baseUrl}
           hash={data.chapterHash}
+          dataSaver={data.dataSaver}
           mode={readingMode}
           onNextChapter={() => navigateChapter("next")}
           onPrevChapter={() => navigateChapter("prev")}

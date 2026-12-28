@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import Image from "next/image";
 import { Maximize2, Minimize2, Eye, EyeOff } from "lucide-react";
 import { getImageUrl } from "@/utils/image";
+import ResilientChapterImage from "./ResilientChapterImage";
 
 interface ReaderWebtoonProps {
   pages: string[];
   baseUrl: string;
   hash: string;
+  dataSaver?: string[];
   onNextChapter?: () => void;
   onPrevChapter?: () => void;
   accentColor?: "red" | "pink";
@@ -36,6 +37,7 @@ export default function ReaderWebtoon({
   pages,
   baseUrl,
   hash,
+  dataSaver,
   onNextChapter,
   onPrevChapter,
   accentColor = "red",
@@ -224,18 +226,21 @@ export default function ReaderWebtoon({
         >
           {pages?.map((page: string, idx: number) => {
             const pageImageUrl = getImageUrl(`${baseUrl}/data/${hash}/${page}`);
+            const dataSaverUrl = dataSaver?.[idx]
+              ? getImageUrl(`${baseUrl}/data-saver/${hash}/${dataSaver[idx]}`)
+              : undefined;
 
             return (
               <div
                 key={`${hash}-${idx}`}
                 className="flex w-full justify-center leading-none"
               >
-                <Image
+                <ResilientChapterImage
                   src={pageImageUrl}
                   alt={`Tira ${idx + 1}`}
+                  fallbackSrc={dataSaverUrl}
                   width={820}
                   height={1400}
-                  unoptimized
                   loading={idx < 3 ? "eager" : "lazy"}
                   decoding="async"
                   draggable={false}
