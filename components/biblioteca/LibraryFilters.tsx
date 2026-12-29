@@ -278,6 +278,7 @@ export default function LibraryFilters({
         !wrapperRef.current.contains(e.target as Node)
       ) {
         setIsDropdownOpen(false);
+        setIsFilterOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
@@ -417,7 +418,6 @@ export default function LibraryFilters({
   const handleSubmit = () => {
     if (!trimmedQuery) return;
     pushRecentSearch(trimmedQuery);
-    setIsDropdownOpen(false);
     setIsFilterOpen(false);
     onSearch(trimmedQuery);
   };
@@ -429,7 +429,6 @@ export default function LibraryFilters({
         handleSubmit();
       } else {
         setSearchQuery("");
-        setIsDropdownOpen(false);
       }
     }
   };
@@ -437,7 +436,6 @@ export default function LibraryFilters({
   const handleSelectRecent = (term: string) => {
     setSearchQuery(term);
     pushRecentSearch(term);
-    setIsDropdownOpen(false);
     onSearch(term);
   };
 
@@ -450,14 +448,36 @@ export default function LibraryFilters({
       targetType === "manhwa"
         ? `/details/manhwa/${item.id}`
         : `/details/manga/${item.id}`;
-    setIsDropdownOpen(false);
     router.push(detailRoute);
   };
 
+  const isTagActive = (tagId: string) =>
+    selectedTags.includes(tagId) || pathname.includes(tagId);
+
   const handleTagRouteClick = (tagId: string, tagName: string) => {
     setManualCategory(findCategoryForTagId(tagId));
-    setIsFilterOpen(false);
     router.push(`${basePath}/${tagId}/${tagToSlug(tagName)}`);
+  };
+
+  const handleTagClick = (tagId: string, tagName: string) => {
+    const alreadySelected = isTagActive(tagId);
+    toggleTag(tagId);
+
+    if (alreadySelected) {
+      const isRouteTag = pathname.includes(tagId);
+      const remainingTags = selectedTags.filter((t) => t !== tagId);
+
+      if (isRouteTag) {
+        const target =
+          remainingTags.length > 0
+            ? `${basePath}?genres=${encodeURIComponent(remainingTags.join(","))}`
+            : basePath;
+        router.push(target, { scroll: true });
+      }
+      return;
+    }
+
+    handleTagRouteClick(tagId, tagName);
   };
 
   const isAllContent =
@@ -893,7 +913,7 @@ export default function LibraryFilters({
             {Object.entries(CATEGORIES).map(([catName, tags]) => {
               const isExpanded = openCategory === catName;
               const containsActive = (Object.values(tags) as string[]).some(
-                (id) => selectedTags.includes(id) || pathname.includes(id),
+                (id) => isTagActive(id),
               );
 
               return (
@@ -927,17 +947,13 @@ export default function LibraryFilters({
                   <AccordionPanel open={isExpanded}>
                     <div className="grid grid-cols-2 gap-2 px-3.5 pb-4 pt-0 sm:px-4 md:grid-cols-3">
                       {Object.entries(tags).map(([name, id]) => {
-                        const isSelected =
-                          selectedTags.includes(id) || pathname.includes(id);
+                        const isSelected = isTagActive(id);
                         return (
                           <button
                             key={id}
                             ref={isSelected ? activeTagBtnRef : undefined}
                             type="button"
-                            onClick={() => {
-                              toggleTag(id);
-                              handleTagRouteClick(id, name);
-                            }}
+                            onClick={() => handleTagClick(id, name)}
                             className={`cursor-pointer truncate rounded-lg p-2 text-left text-xs transition-all ${
                               isSelected
                                 ? theme.tagActive
