@@ -241,3 +241,9 @@ Esta sección es opcional y se ajusta según la infraestructura de despliegue.
 ## 👤 Autor
 
 Desarrollado por **[iElaeht]** (https://github.com/iElaeht).
+
+---
+
+## 📄 Licencia
+
+Este proyecto está bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
