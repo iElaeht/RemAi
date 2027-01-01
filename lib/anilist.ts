@@ -1,4 +1,5 @@
-// lib/anilist.ts
+// lib/anilist.ts — Minimal AniList integration for MangaDex description/character fallback
+// Used by lib/mangadex.ts only. Anime/Hentai full integration removed.
 
 export interface AniListCharacter {
   id: number;
@@ -18,20 +19,19 @@ interface AniListCharacterEdge {
   node: {
     id: number;
     name: {
-      full: string;
+      full?: string | null;
+      native?: string | null;
     };
     image?: {
-      large?: string;
-    };
+      large?: string | null;
+      medium?: string | null;
+    } | null;
   };
 }
 
 interface AniListMediaNode {
-  title?: {
-    romaji?: string | null;
-    english?: string | null;
-    native?: string | null;
-  };
+  id?: number;
+  title?: Record<string, string>;
   synonyms?: Array<string | null>;
   description?: string | null;
   siteUrl?: string | null;
@@ -42,23 +42,45 @@ interface AniListMediaNode {
 
 interface AniListGraphQLResponse {
   data?: {
+    Page?: {
+      media?: AniListMediaNode[];
+    };
     Media?: AniListMediaNode | null;
   };
+  errors?: Array<{ message: string }>;
 }
+
+const ANILIST_ENDPOINT = "https://graphql.anilist.co";
+const ANILIST_QUERY = `
+  query ($search: String, $id: Int, $type: MediaType = MANGA) {
+    Page(perPage: 5) {
+      media(search: $search, type: $id) {
+        id
+        title { romaji english native }
+        synonyms
+        description
+        siteUrl
+        characters(perPage: 20, sort: [ROLE, RELEVANCE]) {
+          edges {
+            role
+            node {
+              id
+              name { full native }
+              image { large medium }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
 
 function cleanAniListDescription(desc?: string | null): string {
   if (!desc) return "";
   return desc
-    .replace(/\r\n/g, "\n")
-    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/&[a-z]+;/gi, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -67,7 +89,7 @@ function normalizeTitle(text: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]+/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
@@ -75,128 +97,56 @@ function isLikelySameTitle(
   searchedTitles: string[],
   media: AniListMediaNode,
 ): boolean {
-  const candidates = [
-    media.title?.romaji,
-    media.title?.english,
-    media.title?.native,
-    ...(media.synonyms || []),
-  ]
-    .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
-    .map(normalizeTitle)
-    .filter(Boolean);
-
-  if (candidates.length === 0) return false;
-
-  const normalizedSearched = searchedTitles
-    .map(normalizeTitle)
-    .filter((t) => t.length >= 2);
-
-  return normalizedSearched.some((s) =>
-    candidates.some((c) => c === s || c.includes(s) || s.includes(c)),
-  );
+  const titles = new Set<string>();
+  if (media.title) {
+    Object.values(media.title).forEach((t) => t && titles.add(normalizeTitle(t)));
+  }
+  media.synonyms?.forEach((s) => s && titles.add(normalizeTitle(s)));
+  return searchedTitles.some((st) => titles.has(normalizeTitle(st)));
 }
 
 export async function fetchAniListMedia(
   titles: string | string[],
   mangaId?: string,
 ): Promise<AniListMediaResult | null> {
-  const titlesList = Array.isArray(titles) ? titles : [titles];
-  // Limitamos intentos para no saturar el rate limit de AniList
-  const uniqueTitles = Array.from(
-    new Set(titlesList.map((t) => t?.trim()).filter(Boolean)),
-  ).slice(0, 5);
+  const titleArray = Array.isArray(titles) ? titles : [titles];
+  const normalizedSearched = titleArray.map(normalizeTitle).filter(Boolean);
+  if (normalizedSearched.length === 0) return null;
 
-  if (uniqueTitles.length === 0) return null;
+  try {
+    const res = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query: ANILIST_QUERY, variables: { search: titleArray[0] } }),
+      next: { revalidate: 86400 },
+    });
 
-  const query = `
-    query ($search: String) {
-      Media(search: $search, type: MANGA) {
-        title {
-          romaji
-          english
-          native
-        }
-        synonyms
-        description(asHtml: false)
-        siteUrl
-        characters(sort: [ROLE, FAVOURITES_DESC], perPage: 10, page: 1) {
-          edges {
-            role
-            node {
-              id
-              name {
-                full
-              }
-              image {
-                large
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
+    if (!res.ok) return null;
+    const json = (await res.json()) as AniListGraphQLResponse;
+    const mediaList = json.data?.Page?.media ?? [];
 
-  let fallbackWithoutDescription: AniListMediaResult | null = null;
+    for (const media of mediaList) {
+      if (!isLikelySameTitle(normalizedSearched, media)) continue;
 
-  for (const currentTitle of uniqueTitles) {
-    try {
-      const res = await fetch("https://graphql.anilist.co", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, variables: { search: currentTitle } }),
-        next: { revalidate: 86400 },
-        signal: AbortSignal.timeout(6000),
-      });
-
-      if (res.status === 429) {
-        console.warn("AniList rate limit (429) alcanzado; usando respaldo.");
-        break;
-      }
-
-      if (!res.ok) continue;
-
-      const json: AniListGraphQLResponse = await res.json();
-      const media = json?.data?.Media;
-      if (!media) continue;
-
-      // Evita falsos positivos con otras obras
-      if (!isLikelySameTitle(uniqueTitles, media)) continue;
-
-      const cleanDesc = cleanAniListDescription(media.description);
-      const siteUrl = media.siteUrl || "https://anilist.co";
-      const characters: AniListCharacter[] = (
-        media.characters?.edges || []
-      ).map((edge) => ({
+      const characters: AniListCharacter[] = (media.characters?.edges ?? []).map((edge) => ({
         id: edge.node.id,
-        name: edge.node.name.full,
-        role:
-          edge.role === "MAIN"
-            ? "Main (Principal)"
-            : "Supporting (Secundario)",
-        image: edge.node.image?.large || "/placeholder.jpg",
+        name: edge.node.name.full ?? edge.node.name.native ?? "Unknown",
+        role: edge.role ?? "Character",
+        image: edge.node.image?.large ?? edge.node.image?.medium ?? "",
       }));
 
-      const result: AniListMediaResult = {
-        description: cleanDesc,
-        url: siteUrl,
+      return {
+        description: cleanAniListDescription(media.description),
+        url: media.siteUrl ?? `https://anilist.co/manga/${media.id}`,
         characters,
       };
-
-      if (cleanDesc.length >= 30) {
-        return result;
-      }
-
-      if (!fallbackWithoutDescription && characters.length > 0) {
-        fallbackWithoutDescription = result;
-      }
-    } catch (e) {
-      console.error(
-        `Error al buscar en AniList (${mangaId || "sin-id"}) con "${currentTitle}":`,
-        e,
-      );
     }
-  }
 
-  return fallbackWithoutDescription;
+    return null;
+  } catch {
+    return null;
+  }
 }
