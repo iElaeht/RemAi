@@ -78,12 +78,7 @@ export default function MangaView({
   const coverImage = getImageUrl(manga.coverUrl || "");
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [loading, setLoading] = useState(true);
-  const [lang, setLang] = useState<string>("es");
-
-  useEffect(() => {
-    const saved = readSavedLang();
-    if (saved && saved !== lang) setLang(saved);
-  }, []);
+  const [lang, setLang] = useState<string>(() => readSavedLang());
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isReadModalOpen, setIsReadModalOpen] = useState(false);

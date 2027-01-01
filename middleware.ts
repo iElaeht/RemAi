@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createRouteMatcher } from "@/lib/auth/route-matcher";
 
-// Rutas públicas que no requieren autenticación
+const SESSION_COOKIE_NAME = "remai_session";
+
 const isPublicRoute = createRouteMatcher([
   "/",
   "/login",
@@ -27,7 +28,6 @@ const isPublicRoute = createRouteMatcher([
   "/settings/(.*)",
 ]);
 
-// Rutas de auth donde un usuario con sesión activa debe ser redirigido
 const isSessionRoute = createRouteMatcher([
   "/login",
   "/register",
@@ -35,42 +35,39 @@ const isSessionRoute = createRouteMatcher([
   "/forgot-password/(.*)",
 ]);
 
-// Rutas que requieren rol de staff o superior
-const isStaffRoute = createRouteMatcher([
-  "/ControlPanel/(.*)",
-]);
+const isStaffRoute = createRouteMatcher(["/ControlPanel/(.*)"]);
+const isAuthRoute = createRouteMatcher(["/favorites"]);
 
-// Rutas que requieren autenticación (cualquier usuario logueado)
-const isAuthRoute = createRouteMatcher([
-  "/favorites",
-]);
+function extractSessionToken(request: Request): string | null {
+  const cookieHeader = request.headers.get("cookie");
+  if (!cookieHeader) return null;
+
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const [rawName, ...rest] = part.trim().split("=");
+    if (rawName === SESSION_COOKIE_NAME) {
+      const value = rest.join("=").trim();
+      // Rechaza cookies vacías o sospechosamente cortas
+      if (!value || value.length < 16) return null;
+      return value;
+    }
+  }
+  return null;
+}
 
 export default async function middleware(request: Request) {
-  const url = new URL(request.url);
-  const pathname = url.pathname;
+  const token = extractSessionToken(request);
+  const hasCandidateSession = Boolean(token);
 
-  // Verificar sesión local desde cookie (solo presencia, sin validación criptográfica en Edge)
-  const sessionCookie = request.headers.get("cookie") || "";
-  const hasSession = sessionCookie.includes("remai_session=");
-
-  // Protege rutas de staff (OWNER, ADMIN, STAFF)
-  if (isStaffRoute(request) && !hasSession) {
+  if ((isStaffRoute(request) || isAuthRoute(request)) && !hasCandidateSession) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Protege rutas que requieren auth
-  if (isAuthRoute(request) && !hasSession) {
+  if (!isPublicRoute(request) && !hasCandidateSession) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Si no es ruta pública y no tiene sesión, redirigir a login
-  if (!isPublicRoute(request) && !hasSession) {
-    return NextResponse.redirect(new URL("/login", request.url));
-  }
-
-  // Señal ligera para páginas de auth: si hay sesión activa, exponer header
-  // para que el cliente decida la redirección sin bucles ni validación Edge de token.
-  if (isSessionRoute(request) && hasSession) {
+  if (isSessionRoute(request) && hasCandidateSession) {
     const response = NextResponse.next();
     response.headers.set("x-has-session", "1");
     return response;
@@ -81,9 +78,7 @@ export default async function middleware(request: Request) {
 
 export const config = {
   matcher: [
-    // Excluye archivos internos de Next.js y recursos estáticos
     "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    // Aplica siempre para rutas de API
     "/(api|trpc)(.*)",
   ],
 };

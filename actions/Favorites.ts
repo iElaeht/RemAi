@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { revalidatePath } from "next/cache";
 
-export type FavoriteMediaType = Extract<MediaType, "MANGA" | "MANHWA" | "ANIME">;
+export type FavoriteMediaType = Extract<
+  MediaType,
+  "MANGA" | "MANHWA" | "ANIME" | "HENTAI"
+>;
 
 export interface ToggleFavoriteParams {
   mangaId: string;
@@ -27,6 +30,8 @@ function revalidateFavoriteRoutes(mangaId?: string) {
   if (mangaId) {
     revalidatePath(`/details/manga/${mangaId}`);
     revalidatePath(`/details/manhwa/${mangaId}`);
+    revalidatePath(`/details/anime/${mangaId}`);
+    revalidatePath(`/details/hentai/${mangaId}`);
     revalidatePath(`/manga/${mangaId}`);
     revalidatePath(`/manhwa/${mangaId}`);
   }
@@ -41,6 +46,10 @@ export async function toggleFavorite({
   const session = await getSession();
   if (!session) {
     throw new Error("Usuario no autenticado");
+  }
+
+  if (!session.isEmailVerified) {
+    throw new Error("Debes verificar tu correo antes de usar favoritos");
   }
 
   const cleanMangaId = (mangaId ?? "").trim();
@@ -127,6 +136,10 @@ export async function removeFavorite(favoriteId: string) {
   const session = await getSession();
   if (!session) {
     throw new Error("Usuario no autenticado");
+  }
+
+  if (!session.isEmailVerified) {
+    throw new Error("Debes verificar tu correo antes de usar favoritos");
   }
 
   const cleanId = (favoriteId ?? "").trim();

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { generateSessionToken, verifySessionToken } from "@/lib/auth/crypto";
 import { prisma } from "@/lib/prisma";
@@ -17,10 +18,10 @@ export type SessionUser = {
   isEmailVerified: boolean;
 };
 
-/**
- * Crea una sesión en BD para un usuario (respetando MAX_ACTIVE_SESSIONS con FIFO)
- * y establece la cookie HttpOnly `remai_session`. Retorna el token plano.
- */
+function hashTokenForLookup(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
 export async function createSession({
   userId,
   deviceAgent,
@@ -49,7 +50,7 @@ export async function createSession({
     if (overflow > 0) {
       const idsToRevoke = activeSessions.slice(0, overflow).map((s) => s.id);
       await tx.session.updateMany({
-        where: { id: { in: idsToRevoke } },
+        where: { id: { in: idsToRevoke }, revokedAt: null },
         data: { revokedAt: now },
       });
     }
@@ -79,30 +80,23 @@ export async function createSession({
   return token;
 }
 
-/**
- * Encuentra una sesión vigente (no expirada ni revocada) cuyo tokenHash coincida con el token dado.
- */
 async function findValidSession(token: string) {
+  if (!token) return null;
   const now = new Date();
-  const candidates = await prisma.session.findMany({
-    where: {
-      expiresAt: { gt: now },
-      revokedAt: null,
-    },
+  const tokenHash = hashTokenForLookup(token);
+
+  const session = await prisma.session.findUnique({
+    where: { tokenHash },
     include: { user: true },
   });
 
-  for (const s of candidates) {
-    if (verifySessionToken(token, s.tokenHash)) {
-      return s;
-    }
-  }
-  return null;
+  if (!session) return null;
+  if (session.revokedAt !== null || session.expiresAt <= now) return null;
+  if (!verifySessionToken(token, session.tokenHash)) return null;
+
+  return session;
 }
 
-/**
- * Lee la cookie `remai_session`, valida el tokenHash en BD y retorna el usuario + sessionId.
- */
 export async function getSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -135,9 +129,6 @@ export async function getSession(): Promise<SessionUser | null> {
   };
 }
 
-/**
- * Marca la sesión actual como revocada en BD (conservando auditoría) y limpia la cookie.
- */
 export async function destroySession(): Promise<void> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -161,18 +152,12 @@ export async function destroySession(): Promise<void> {
   });
 }
 
-/**
- * Verifica si el usuario autenticado tiene uno de los roles permitidos.
- */
 export async function hasRole(allowedRoles: string[]): Promise<boolean> {
   const session = await getSession();
   if (!session) return false;
   return allowedRoles.includes(session.role);
 }
 
-/**
- * Limpia sesiones expiradas o revocadas hace más de 30 días (mantenimiento).
- */
 export async function cleanupExpiredSessions(): Promise<void> {
   const now = new Date();
   const retentionCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
